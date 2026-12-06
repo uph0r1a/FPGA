@@ -10,9 +10,9 @@ cd "$(dirname "$0")" || exit 1
 
 build_one() {   # build_one <folder> <what it needs if cmake fails>
     cmake -S "$1" -B "$1/build" -DCMAKE_BUILD_TYPE=Release > "$1/build.log" 2>&1 \
-      || { echo "cmake failed in $1 ($2). See $1/build.log"; tail -15 "$1/build.log"; exit 1; }
+    || { echo "cmake failed in $1 ($2). See $1/build.log"; tail -15 "$1/build.log"; exit 1; }
     cmake --build "$1/build" -j "$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 2)" >> "$1/build.log" 2>&1 \
-      || { echo "build failed in $1. See $1/build.log"; grep -E "error|Error" "$1/build.log" | head -20; exit 1; }
+    || { echo "build failed in $1. See $1/build.log"; grep -E "error|Error" "$1/build.log" | head -20; exit 1; }
 }
 
 build_one virtual_board "is cmake installed?"

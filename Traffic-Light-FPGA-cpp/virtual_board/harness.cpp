@@ -37,18 +37,19 @@
 #define BAUD 115200
 #endif
 
-int main(int argc, char** argv) {
+int main(int argc, char **argv)
+{
     Verilated::commandArgs(argc, argv);
     Vtraffic_top top;
-    auto* r = top.rootp;
+    auto *r = top.rootp;
 
     setvbuf(stdout, nullptr, _IOLBF, 0);
     fcntl(0, F_SETFL, fcntl(0, F_GETFL) | O_NONBLOCK);
 
     const uint64_t F = CLOCK_HZ;
-    const uint64_t bit_ticks = (F + BAUD / 2) / BAUD;       // same rounding as uart_rx uses
+    const uint64_t bit_ticks = (F + BAUD / 2) / BAUD; // same rounding as uart_rx uses
     std::deque<uint8_t> queue;
-    uint16_t frame = 0x3FF;                                 // 10 bits being sent, LSB first. Idle = all ones.
+    uint16_t frame = 0x3FF; // 10 bits being sent, LSB first. Idle = all ones.
     int bits_left = 0;
     uint64_t bit_count = 0;
 
@@ -65,63 +66,90 @@ int main(int argc, char** argv) {
 
     printf("H %llu %d\n", (unsigned long long)F, BAUD);
 
-    while (!eof) {
+    while (!eof)
+    {
         // ---- read any bytes that arrived
         uint8_t buf[256];
         ssize_t n = read(0, buf, sizeof buf);
-        if (n > 0) for (ssize_t i = 0; i < n; i++) queue.push_back(buf[i]);
-        else if (n == 0) eof = true;
+        if (n > 0)
+            for (ssize_t i = 0; i < n; i++)
+                queue.push_back(buf[i]);
+        else if (n == 0)
+            eof = true;
 
         // ---- how many clock cycles should have happened by now?
         double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
         uint64_t target = (uint64_t)(secs * (double)F);
-        if (target > ticks + F / 4 && !lagging) {           // more than 250 ms behind
+        if (target > ticks + F / 4 && !lagging)
+        { // more than 250 ms behind
             printf("W %llu lag\n", (unsigned long long)(ticks * 1000 / F));
             lagging = true;
-        } else if (lagging && target <= ticks + F / 20) {   // back within 50 ms
+        }
+        else if (lagging && target <= ticks + F / 20)
+        { // back within 50 ms
             printf("W %llu ok\n", (unsigned long long)(ticks * 1000 / F));
             lagging = false;
         }
         uint64_t burst = 0;
-        while (ticks < target && burst < 400000) {
+        while (ticks < target && burst < 400000)
+        {
             // serial transmitter: one step per clock cycle
-            if (bits_left == 0 && !queue.empty()) {
-                frame = (uint16_t)((1u << 9) | ((uint16_t)queue.front() << 1));   // stop bit(1) | data | start bit(0)
+            if (bits_left == 0 && !queue.empty())
+            {
+                frame = (uint16_t)((1u << 9) | ((uint16_t)queue.front() << 1)); // stop bit(1) | data | start bit(0)
                 queue.pop_front();
                 bits_left = 10;
                 bit_count = 0;
             }
-            if (bits_left > 0) {
+            if (bits_left > 0)
+            {
                 top.Uart_Rx = frame & 1;
-                if (++bit_count == bit_ticks) { bit_count = 0; frame >>= 1; bits_left--; }
-            } else {
+                if (++bit_count == bit_ticks)
+                {
+                    bit_count = 0;
+                    frame >>= 1;
+                    bits_left--;
+                }
+            }
+            else
+            {
                 top.Uart_Rx = 1;
             }
 
-            top.Clock = 0; top.eval();
-            top.Clock = 1; top.eval();
-            ticks++; burst++;
+            top.Clock = 0;
+            top.eval();
+            top.Clock = 1;
+            top.eval();
+            ticks++;
+            burst++;
 
             int pins = (top.NS_R << 5) | (top.NS_Y << 4) | (top.NS_G << 3) | (top.EW_R << 2) | (top.EW_Y << 1) | top.EW_G;
             uint64_t ms = ticks * 1000 / F;
-            if (pins != last_pins) { printf("P %llu %02x\n", (unsigned long long)ms, pins); last_pins = pins; }
+            if (pins != last_pins)
+            {
+                printf("P %llu %02x\n", (unsigned long long)ms, pins);
+                last_pins = pins;
+            }
 
             int ns = r->traffic_top__DOT__ns_level, ew = r->traffic_top__DOT__ew_level;
             int lost = r->traffic_top__DOT__camera_lost, st = r->traffic_top__DOT__u_fsm__DOT__state;
             int modes = (r->traffic_top__DOT__emergency << 3) | (r->traffic_top__DOT__emergency_ew << 2) | (r->traffic_top__DOT__night << 1) |
                         r->traffic_top__DOT__ped_request;
             int walk = top.Walk, pending = r->traffic_top__DOT__u_fsm__DOT__ped_pending;
-            int packed = (ns << 13) | (ew << 11) | (lost << 10) | (pending << 9) | (modes << 5) | (walk << 4) | st;   // every field in its own bits
-            if (packed != last_state) {
+            int packed = (ns << 13) | (ew << 11) | (lost << 10) | (pending << 9) | (modes << 5) | (walk << 4) | st; // every field in its own bits
+            if (packed != last_state)
+            {
                 printf("S %llu %d %d %d %d %d %d %d\n", (unsigned long long)ms, ns, ew, lost, st, modes, walk, pending);
                 last_state = packed;
             }
 
             bool rv = r->traffic_top__DOT__rx_valid;
-            if (rv && !last_rx_valid) printf("R %llu %02x\n", (unsigned long long)ms, (unsigned)r->traffic_top__DOT__rx_data);
+            if (rv && !last_rx_valid)
+                printf("R %llu %02x\n", (unsigned long long)ms, (unsigned)r->traffic_top__DOT__rx_data);
             last_rx_valid = rv;
         }
-        if (ticks >= target) std::this_thread::sleep_for(std::chrono::microseconds(500));
+        if (ticks >= target)
+            std::this_thread::sleep_for(std::chrono::microseconds(500));
     }
     return 0;
 }

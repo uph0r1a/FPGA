@@ -1,289 +1,730 @@
 <!doctype html>
 <html lang="en">
+
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Virtual Tang Nano 20K</title>
-<style>
-  :root {
-    --bg: #0e1318; --panel: #151c23; --panel-2: #1b242d; --line: #2a3643; --text: #e8eef4; --muted: #8d9aa8;
-    --accent: #5ac8fa; --red: #ff4d4f; --yellow: #ffc53d; --green: #3ddc84; --off: #2a3139; --road: #2b333c; --good: #3ddc84; --bad: #ff6b6b;
-  }
-  @media (prefers-color-scheme: light) {
-    :root:not([data-theme="dark"]) {
-      --bg: #eef2f6; --panel: #ffffff; --panel-2: #f3f6f9; --line: #d5dde6; --text: #14202b; --muted: #5d6b79;
-      --accent: #0a7ac2; --off: #d3dae2; --road: #4a5560; --good: #168a4a; --bad: #c8312f;
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Virtual Tang Nano 20K</title>
+  <style>
+    :root {
+      --bg: #0e1318;
+      --panel: #151c23;
+      --panel-2: #1b242d;
+      --line: #2a3643;
+      --text: #e8eef4;
+      --muted: #8d9aa8;
+      --accent: #5ac8fa;
+      --red: #ff4d4f;
+      --yellow: #ffc53d;
+      --green: #3ddc84;
+      --off: #2a3139;
+      --road: #2b333c;
+      --good: #3ddc84;
+      --bad: #ff6b6b;
     }
-  }
-  * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-  main { max-width: 1120px; margin: 0 auto; padding: 24px 16px 40px; }
-  header { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: baseline; justify-content: space-between; margin-bottom: 20px; }
-  h1 { font-size: 22px; margin: 0; letter-spacing: -0.01em; }
-  header p { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
-  .grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 460px), 1fr)); }
-  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; }
-  .card h2 { margin: 0 0 12px; font-size: 12px; font-weight: 600; letter-spacing: .09em; text-transform: uppercase; color: var(--muted); }
-  .wide { grid-column: 1 / -1; }
-  .pill { display: inline-flex; align-items: center; gap: 8px; padding: 4px 12px; border-radius: 999px; font-size: 13px; font-weight: 600; border: 1px solid var(--line); background: var(--panel-2); }
-  .pill i { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); display: inline-block; }
-  .pill.ok i { background: var(--good); } .pill.ok { color: var(--good); }
-  .pill.bad i { background: var(--bad); } .pill.bad { color: var(--bad); }
 
-  /* intersection */
-  svg { width: 100%; height: auto; display: block; }
-  .lamp { fill: var(--off); transition: fill .08s, filter .08s; }
-  .lamp.r.on { fill: var(--red); filter: drop-shadow(0 0 6px var(--red)); }
-  .lamp.y.on { fill: var(--yellow); filter: drop-shadow(0 0 6px var(--yellow)); }
-  .lamp.g.on { fill: var(--green); filter: drop-shadow(0 0 6px var(--green)); }
-  .count { font: 700 22px ui-monospace, SFMono-Regular, Menlo, monospace; fill: var(--text); text-anchor: middle; }
-  .roadlabel { font: 600 11px system-ui, sans-serif; fill: var(--muted); letter-spacing: .08em; }
+    @media (prefers-color-scheme: light) {
+      :root:not([data-theme="dark"]) {
+        --bg: #eef2f6;
+        --panel: #ffffff;
+        --panel-2: #f3f6f9;
+        --line: #d5dde6;
+        --text: #14202b;
+        --muted: #5d6b79;
+        --accent: #0a7ac2;
+        --off: #d3dae2;
+        --road: #4a5560;
+        --good: #168a4a;
+        --bad: #c8312f;
+      }
+    }
 
-  /* board LEDs */
-  .board { background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; padding: 14px 10px 10px; display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; text-align: center; }
-  .led { width: 26px; height: 26px; border-radius: 6px; margin: 0 auto 8px; background: var(--off); border: 1px solid var(--line); transition: background .08s, box-shadow .08s; }
-  .led.on.r { background: var(--red); box-shadow: 0 0 12px var(--red); }
-  .led.on.y { background: var(--yellow); box-shadow: 0 0 12px var(--yellow); }
-  .led.on.g { background: var(--green); box-shadow: 0 0 12px var(--green); }
-  .board b { display: block; font-size: 12px; } .board span { display: block; font-size: 11px; color: var(--muted); }
-  .board .pin { font-family: ui-monospace, Menlo, monospace; margin-top: 4px; }
-  .note { color: var(--muted); font-size: 12px; margin: 10px 0 0; }
+    * {
+      box-sizing: border-box;
+    }
 
-  /* rows */
-  .row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 9px 0; border-top: 1px solid var(--line); }
-  .row:first-of-type { border-top: 0; padding-top: 0; }
-  .row .k { color: var(--muted); font-size: 13px; }
-  .row .v { font-weight: 600; text-align: right; white-space: nowrap; }
-  .row .k { flex: 1; }
-  .sub { display: block; font-weight: 400; font-size: 12px; color: var(--muted); }
-  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
-  .meter { display: inline-flex; gap: 4px; vertical-align: middle; margin-right: 8px; }
-  .meter i { width: 18px; height: 10px; border-radius: 3px; background: var(--off); }
-  .meter i.f { background: var(--accent); }
-  .bar { height: 8px; border-radius: 6px; background: var(--off); overflow: hidden; margin-top: 6px; width: 100%; }
-  .bar > div { height: 100%; width: 0; background: var(--accent); transition: width .1s linear; }
-  .bar > div.g { background: var(--green); } .bar > div.y { background: var(--yellow); } .bar > div.r { background: var(--red); }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
 
-  /* controls */
-  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
-  .seg button { font: inherit; font-weight: 600; width: 44px; padding: 8px 0; background: var(--panel-2); color: var(--text); border: 0; border-left: 1px solid var(--line); cursor: pointer; }
-  .seg button:first-child { border-left: 0; }
-  .seg button.sel { background: var(--accent); color: #04121c; }
-  .seg button:focus-visible, .go:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  .ctl { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; margin-bottom: 12px; }
-  .ctl label { color: var(--muted); font-size: 13px; width: 120px; }
-  .go { font: inherit; font-weight: 700; padding: 9px 18px; border-radius: 10px; border: 1px solid var(--accent); background: transparent; color: var(--accent); cursor: pointer; }
-  .go.on { background: var(--accent); color: #04121c; }
-  .modes { display: flex; flex-wrap: wrap; gap: 8px; margin: 2px 0 12px; }
-  .modes button, .modes .seg button { font: inherit; font-weight: 600; cursor: pointer; }
-  .tog { padding: 8px 14px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel-2); color: var(--text); }
-  .tog.on { background: var(--accent); color: #04121c; border-color: var(--accent); }
-  .tog:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  .seg button.wide3 { width: 64px; }
-  .walk { fill: var(--off); font: 700 11px system-ui, sans-serif; letter-spacing: .06em; text-anchor: middle; }
-  .walkbox { fill: #10151a; stroke: var(--line); }
-  .walkon .walkbox { fill: #e8eef4; } .walkon .walk { fill: #10151a; }
-  table.t { border-collapse: collapse; font-size: 13px; margin-top: 4px; }
-  table.t td, table.t th { padding: 3px 14px 3px 0; text-align: left; } table.t th { color: var(--muted); font-weight: 500; }
+    main {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 24px 16px 40px;
+    }
 
-  pre.log { margin: 0; columns: 1; font: 12.5px/1.55 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--muted); max-height: 260px; overflow: auto; white-space: pre-wrap; }
-  pre.log b { color: var(--text); font-weight: 600; }
-  footer { margin-top: 18px; color: var(--muted); font-size: 12px; }
-</style>
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px 20px;
+      align-items: baseline;
+      justify-content: space-between;
+      margin-bottom: 20px;
+    }
+
+    h1 {
+      font-size: 22px;
+      margin: 0;
+      letter-spacing: -0.01em;
+    }
+
+    header p {
+      margin: 2px 0 0;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .grid {
+      display: grid;
+      gap: 16px;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 460px), 1fr));
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 16px 18px;
+    }
+
+    .card h2 {
+      margin: 0 0 12px;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: .09em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    .wide {
+      grid-column: 1 / -1;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 4px 12px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 600;
+      border: 1px solid var(--line);
+      background: var(--panel-2);
+    }
+
+    .pill i {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--muted);
+      display: inline-block;
+    }
+
+    .pill.ok i {
+      background: var(--good);
+    }
+
+    .pill.ok {
+      color: var(--good);
+    }
+
+    .pill.bad i {
+      background: var(--bad);
+    }
+
+    .pill.bad {
+      color: var(--bad);
+    }
+
+    /* intersection */
+    svg {
+      width: 100%;
+      height: auto;
+      display: block;
+    }
+
+    .lamp {
+      fill: var(--off);
+      transition: fill .08s, filter .08s;
+    }
+
+    .lamp.r.on {
+      fill: var(--red);
+      filter: drop-shadow(0 0 6px var(--red));
+    }
+
+    .lamp.y.on {
+      fill: var(--yellow);
+      filter: drop-shadow(0 0 6px var(--yellow));
+    }
+
+    .lamp.g.on {
+      fill: var(--green);
+      filter: drop-shadow(0 0 6px var(--green));
+    }
+
+    .count {
+      font: 700 22px ui-monospace, SFMono-Regular, Menlo, monospace;
+      fill: var(--text);
+      text-anchor: middle;
+    }
+
+    .roadlabel {
+      font: 600 11px system-ui, sans-serif;
+      fill: var(--muted);
+      letter-spacing: .08em;
+    }
+
+    /* board LEDs */
+    .board {
+      background: var(--panel-2);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 14px 10px 10px;
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 6px;
+      text-align: center;
+    }
+
+    .led {
+      width: 26px;
+      height: 26px;
+      border-radius: 6px;
+      margin: 0 auto 8px;
+      background: var(--off);
+      border: 1px solid var(--line);
+      transition: background .08s, box-shadow .08s;
+    }
+
+    .led.on.r {
+      background: var(--red);
+      box-shadow: 0 0 12px var(--red);
+    }
+
+    .led.on.y {
+      background: var(--yellow);
+      box-shadow: 0 0 12px var(--yellow);
+    }
+
+    .led.on.g {
+      background: var(--green);
+      box-shadow: 0 0 12px var(--green);
+    }
+
+    .board b {
+      display: block;
+      font-size: 12px;
+    }
+
+    .board span {
+      display: block;
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .board .pin {
+      font-family: ui-monospace, Menlo, monospace;
+      margin-top: 4px;
+    }
+
+    .note {
+      color: var(--muted);
+      font-size: 12px;
+      margin: 10px 0 0;
+    }
+
+    /* rows */
+    .row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding: 9px 0;
+      border-top: 1px solid var(--line);
+    }
+
+    .row:first-of-type {
+      border-top: 0;
+      padding-top: 0;
+    }
+
+    .row .k {
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .row .v {
+      font-weight: 600;
+      text-align: right;
+      white-space: nowrap;
+    }
+
+    .row .k {
+      flex: 1;
+    }
+
+    .sub {
+      display: block;
+      font-weight: 400;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+
+    .meter {
+      display: inline-flex;
+      gap: 4px;
+      vertical-align: middle;
+      margin-right: 8px;
+    }
+
+    .meter i {
+      width: 18px;
+      height: 10px;
+      border-radius: 3px;
+      background: var(--off);
+    }
+
+    .meter i.f {
+      background: var(--accent);
+    }
+
+    .bar {
+      height: 8px;
+      border-radius: 6px;
+      background: var(--off);
+      overflow: hidden;
+      margin-top: 6px;
+      width: 100%;
+    }
+
+    .bar>div {
+      height: 100%;
+      width: 0;
+      background: var(--accent);
+      transition: width .1s linear;
+    }
+
+    .bar>div.g {
+      background: var(--green);
+    }
+
+    .bar>div.y {
+      background: var(--yellow);
+    }
+
+    .bar>div.r {
+      background: var(--red);
+    }
+
+    /* controls */
+    .seg {
+      display: inline-flex;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      overflow: hidden;
+    }
+
+    .seg button {
+      font: inherit;
+      font-weight: 600;
+      width: 44px;
+      padding: 8px 0;
+      background: var(--panel-2);
+      color: var(--text);
+      border: 0;
+      border-left: 1px solid var(--line);
+      cursor: pointer;
+    }
+
+    .seg button:first-child {
+      border-left: 0;
+    }
+
+    .seg button.sel {
+      background: var(--accent);
+      color: #04121c;
+    }
+
+    .seg button:focus-visible,
+    .go:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    .ctl {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px 18px;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+
+    .ctl label {
+      color: var(--muted);
+      font-size: 13px;
+      width: 120px;
+    }
+
+    .go {
+      font: inherit;
+      font-weight: 700;
+      padding: 9px 18px;
+      border-radius: 10px;
+      border: 1px solid var(--accent);
+      background: transparent;
+      color: var(--accent);
+      cursor: pointer;
+    }
+
+    .go.on {
+      background: var(--accent);
+      color: #04121c;
+    }
+
+    .modes {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin: 2px 0 12px;
+    }
+
+    .modes button,
+    .modes .seg button {
+      font: inherit;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .tog {
+      padding: 8px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--line);
+      background: var(--panel-2);
+      color: var(--text);
+    }
+
+    .tog.on {
+      background: var(--accent);
+      color: #04121c;
+      border-color: var(--accent);
+    }
+
+    .tog:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    .seg button.wide3 {
+      width: 64px;
+    }
+
+    .walk {
+      fill: var(--off);
+      font: 700 11px system-ui, sans-serif;
+      letter-spacing: .06em;
+      text-anchor: middle;
+    }
+
+    .walkbox {
+      fill: #10151a;
+      stroke: var(--line);
+    }
+
+    .walkon .walkbox {
+      fill: #e8eef4;
+    }
+
+    .walkon .walk {
+      fill: #10151a;
+    }
+
+    table.t {
+      border-collapse: collapse;
+      font-size: 13px;
+      margin-top: 4px;
+    }
+
+    table.t td,
+    table.t th {
+      padding: 3px 14px 3px 0;
+      text-align: left;
+    }
+
+    table.t th {
+      color: var(--muted);
+      font-weight: 500;
+    }
+
+    pre.log {
+      margin: 0;
+      columns: 1;
+      font: 12.5px/1.55 ui-monospace, SFMono-Regular, Menlo, monospace;
+      color: var(--muted);
+      max-height: 260px;
+      overflow: auto;
+      white-space: pre-wrap;
+    }
+
+    pre.log b {
+      color: var(--text);
+      font-weight: 600;
+    }
+
+    footer {
+      margin-top: 18px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+  </style>
 </head>
+
 <body>
-<main>
-  <header>
-    <div>
-      <h1>Virtual Tang Nano 20K</h1>
-      <p>The real <span class="mono">traffic_top</span> design, simulated in real time. Same logic that goes into the FPGA.</p>
+  <main>
+    <header>
+      <div>
+        <h1>Virtual Tang Nano 20K</h1>
+        <p>The real <span class="mono">traffic_top</span> design, simulated in real time. Same logic that goes into the
+          FPGA.</p>
+      </div>
+      <span id="conn" class="pill"><i></i><span>connecting…</span></span>
+    </header>
+
+    <div class="grid">
+      <section class="card" aria-label="Intersection">
+        <h2>Intersection</h2>
+        <svg viewBox="0 0 400 400" role="img" aria-label="Traffic lights of both roads">
+          <rect x="0" y="0" width="400" height="400" rx="10" fill="var(--panel-2)" />
+          <rect x="150" y="0" width="100" height="400" fill="var(--road)" />
+          <rect x="0" y="150" width="400" height="100" fill="var(--road)" />
+          <g stroke="var(--muted)" stroke-width="2" stroke-dasharray="14 12" opacity=".55">
+            <line x1="200" y1="0" x2="200" y2="140" />
+            <line x1="200" y1="260" x2="200" y2="400" />
+            <line x1="0" y1="200" x2="140" y2="200" />
+            <line x1="260" y1="200" x2="400" y2="200" />
+          </g>
+          <g stroke="#e8eef4" stroke-width="4" opacity=".8">
+            <line x1="152" y1="144" x2="198" y2="144" />
+            <line x1="202" y1="256" x2="248" y2="256" />
+            <line x1="144" y1="202" x2="144" y2="248" />
+            <line x1="256" y1="152" x2="256" y2="198" />
+          </g>
+          <text class="roadlabel" x="262" y="22">NORTH – SOUTH ROAD</text>
+          <text class="roadlabel" x="12" y="388">EAST – WEST ROAD</text>
+
+          <g transform="translate(266,66)">
+            <rect width="36" height="92" rx="8" fill="#10151a" stroke="var(--line)" />
+            <circle id="ns-r" class="lamp r" cx="18" cy="18" r="11" />
+            <circle id="ns-y" class="lamp y" cx="18" cy="46" r="11" />
+            <circle id="ns-g" class="lamp g" cx="18" cy="74" r="11" />
+            <text class="roadlabel" x="46" y="30">NS</text>
+          </g>
+          <text id="ns-count" class="count" x="284" y="188"> </text>
+
+          <g transform="translate(98,242)">
+            <rect width="36" height="92" rx="8" fill="#10151a" stroke="var(--line)" />
+            <circle id="ew-r" class="lamp r" cx="18" cy="18" r="11" />
+            <circle id="ew-y" class="lamp y" cx="18" cy="46" r="11" />
+            <circle id="ew-g" class="lamp g" cx="18" cy="74" r="11" />
+            <text class="roadlabel" x="-26" y="30">EW</text>
+          </g>
+          <text id="ew-count" class="count" x="116" y="358"> </text>
+
+          <g id="walkg" transform="translate(172,176)">
+            <rect class="walkbox" width="56" height="48" rx="8" /><text class="walk" x="28" y="29">WALK</text>
+          </g>
+        </svg>
+      </section>
+
+      <section class="card" aria-label="Board">
+        <h2>The board's six LEDs</h2>
+        <div class="board" id="board"></div>
+        <p class="note">The LEDs are active-low: a pin at 0 lights the LED, exactly as on the real board. Pins 15 to 20
+          are in <span class="mono">tang_nano_20k.cst</span>.</p>
+
+        <h2 style="margin-top:22px">Inside the FPGA</h2>
+        <div class="row"><span class="k">Camera link (watchdog)</span><span class="v"><span id="cam"
+              class="pill"><i></i><span>…</span></span></span></div>
+        <div class="row"><span class="k">NS level the light uses</span><span class="v"><span class="meter"
+              id="m-ns"></span><span id="v-ns" class="mono">–</span></span></div>
+        <div class="row"><span class="k">EW level the light uses</span><span class="v"><span class="meter"
+              id="m-ew"></span><span id="v-ew" class="mono">–</span></span></div>
+        <div class="row" style="display:block">
+          <div style="display:flex;justify-content:space-between"><span class="k">Now</span><span class="v"><span
+                id="phase-name">–</span> · <span id="phase-left" class="mono">–</span></span></div>
+          <div class="bar">
+            <div id="phase-bar"></div>
+          </div>
+        </div>
+        <div class="row"><span class="k">Last byte received</span><span class="v"><span class="mono" id="rx">none
+              yet</span><span class="sub" id="rx-sub"></span></span></div>
+      </section>
+
+      <section class="card" aria-label="Send levels">
+        <h2>Send levels (instead of the camera)</h2>
+        <div class="ctl"><label>North – South</label>
+          <div class="seg" id="seg-ns"></div>
+        </div>
+        <div class="ctl"><label>East – West</label>
+          <div class="seg" id="seg-ew"></div>
+        </div>
+        <div class="ctl"><button class="go" id="go">Start sending</button><span class="note" id="send-note"
+            style="margin:0">Sends one byte every 0.5 s, like the camera program.</span></div>
+        <table class="t">
+          <tr>
+            <th>level</th>
+            <td>0</td>
+            <td>1</td>
+            <td>2</td>
+            <td>3</td>
+          </tr>
+          <tr>
+            <th>green time</th>
+            <td id="gt0">4 s</td>
+            <td id="gt1">6 s</td>
+            <td id="gt2">8 s</td>
+            <td id="gt3">10 s</td>
+          </tr>
+        </table>
+        <p class="note">A green that is already lit is never changed. A new level applies from the next green. Stop
+          sending and the board falls back to <span id="fb-green">6 s</span> greens after <span id="fb-wd">3 s</span>.
+        </p>
+        <p class="note" id="serial-note"></p>
+      </section>
+
+      <section class="card" aria-label="Special modes">
+        <h2>Special modes (sent in the same byte)</h2>
+        <div class="modes">
+          <button class="tog" id="b-ped">Pedestrian button</button>
+          <button class="tog" id="b-night">Night mode</button>
+        </div>
+        <div class="ctl"><label>Emergency vehicle</label>
+          <div class="seg" id="seg-em">
+            <button data-em="off" class="wide3">none</button><button data-em="ns" class="wide3">on NS</button><button
+              data-em="ew" class="wide3">on EW</button>
+          </div>
+        </div>
+        <div class="row"><span class="k">Pedestrians</span><span class="v" id="m-ped">–</span></div>
+        <div class="row"><span class="k">Emergency</span><span class="v" id="m-em">–</span></div>
+        <div class="row"><span class="k">Night</span><span class="v" id="m-night">–</span></div>
+        <p class="note">A button press waits for the next yellow, then both roads stay red for the walk phase (WALK
+          lights). An emergency vehicle gets its road's green as fast as it is safe and keeps it while it is there (at
+          most <span id="em-max">30 s</span>). Night mode starts at the next all-red: NS flashes yellow, EW flashes red.
+          If the camera data stops, all three modes switch off by themselves.</p>
+      </section>
+
+      <section class="card wide" aria-label="Log">
+        <h2>Log</h2>
+        <pre class="log" id="log"></pre>
+      </section>
     </div>
-    <span id="conn" class="pill"><i></i><span>connecting…</span></span>
-  </header>
+    <footer id="foot"></footer>
+  </main>
 
-  <div class="grid">
-    <section class="card" aria-label="Intersection">
-      <h2>Intersection</h2>
-      <svg viewBox="0 0 400 400" role="img" aria-label="Traffic lights of both roads">
-        <rect x="0" y="0" width="400" height="400" rx="10" fill="var(--panel-2)"/>
-        <rect x="150" y="0" width="100" height="400" fill="var(--road)"/>
-        <rect x="0" y="150" width="400" height="100" fill="var(--road)"/>
-        <g stroke="var(--muted)" stroke-width="2" stroke-dasharray="14 12" opacity=".55">
-          <line x1="200" y1="0" x2="200" y2="140"/><line x1="200" y1="260" x2="200" y2="400"/>
-          <line x1="0" y1="200" x2="140" y2="200"/><line x1="260" y1="200" x2="400" y2="200"/>
-        </g>
-        <g stroke="#e8eef4" stroke-width="4" opacity=".8">
-          <line x1="152" y1="144" x2="198" y2="144"/><line x1="202" y1="256" x2="248" y2="256"/>
-          <line x1="144" y1="202" x2="144" y2="248"/><line x1="256" y1="152" x2="256" y2="198"/>
-        </g>
-        <text class="roadlabel" x="262" y="22">NORTH – SOUTH ROAD</text>
-        <text class="roadlabel" x="12" y="388">EAST – WEST ROAD</text>
+  <script>
+    const $ = id => document.getElementById(id);
+    const LABELS = ["NS R", "NS Y", "NS G", "EW R", "EW Y", "EW G"], COLORS = ["r", "y", "g", "r", "y", "g"];
+    let want = { ns: 0, ew: 0 };
 
-        <g transform="translate(266,66)">
-          <rect width="36" height="92" rx="8" fill="#10151a" stroke="var(--line)"/>
-          <circle id="ns-r" class="lamp r" cx="18" cy="18" r="11"/><circle id="ns-y" class="lamp y" cx="18" cy="46" r="11"/><circle id="ns-g" class="lamp g" cx="18" cy="74" r="11"/>
-          <text class="roadlabel" x="46" y="30">NS</text>
-        </g>
-        <text id="ns-count" class="count" x="284" y="188"> </text>
+    $("board").innerHTML = LABELS.map((l, i) =>
+      `<div><div class="led ${COLORS[i]}" id="led${i}"></div><b>${l}</b><span>LED${i}</span><span class="pin mono" id="pin${i}">pin –</span></div>`).join("");
+    $("m-ns").innerHTML = $("m-ew").innerHTML = "<i></i><i></i><i></i>";
+    for (const road of ["ns", "ew"]) {
+      $("seg-" + road).innerHTML = [0, 1, 2, 3].map(n => `<button data-r="${road}" data-n="${n}" aria-label="${road.toUpperCase()} level ${n}">${n}</button>`).join("");
+    }
+    document.querySelectorAll(".seg button").forEach(b => b.onclick = () => {
+      want[b.dataset.r] = +b.dataset.n; paintSeg();
+      if (sending) send();
+    });
+    $("go").onclick = () => { if (sending) fetch("/send?stop=1"); else send(); };
+    function send(extra) { fetch(`/send?ns=${want.ns}&ew=${want.ew}` + (extra || "")); }
+    let webNight = false;
+    $("b-ped").onclick = () => send("&ped=1");
+    $("b-night").onclick = () => send("&night=" + (webNight ? "0" : "1"));
+    document.querySelectorAll("#seg-em button").forEach(b => b.onclick = () => send("&em=" + b.dataset.em));
+    function paintSeg() {
+      document.querySelectorAll(".seg button").forEach(b => b.classList.toggle("sel", want[b.dataset.r] === +b.dataset.n));
+    }
+    paintSeg();
 
-        <g transform="translate(98,242)">
-          <rect width="36" height="92" rx="8" fill="#10151a" stroke="var(--line)"/>
-          <circle id="ew-r" class="lamp r" cx="18" cy="18" r="11"/><circle id="ew-y" class="lamp y" cx="18" cy="46" r="11"/><circle id="ew-g" class="lamp g" cx="18" cy="74" r="11"/>
-          <text class="roadlabel" x="-26" y="30">EW</text>
-        </g>
-        <text id="ew-count" class="count" x="116" y="358"> </text>
+    let sending = false;
+    function lamps(prefix, color) {
+      for (const c of ["r", "y", "g"]) $(`${prefix}-${c}`).classList.toggle("on", color.toLowerCase() === c);
+    }
+    function meter(id, level) { [...$(id).children].forEach((el, i) => el.classList.toggle("f", i < level)); }
+    const bits = b => b.toString(2).padStart(8, "0").replace(/(....)(....)/, "$1 $2");
+    const sec = ms => (ms / 1000).toFixed(1) + " s";
 
-        <g id="walkg" transform="translate(172,176)"><rect class="walkbox" width="56" height="48" rx="8"/><text class="walk" x="28" y="29">WALK</text></g>
-      </svg>
-    </section>
+    function render(d) {
+      lamps("ns", d.ns); lamps("ew", d.ew);
+      d.leds.forEach((on, i) => {
+        $("led" + i).classList.toggle("on", on);
+        $("pin" + i).textContent = `pin ${d.led_pins[i]} = ${on ? 0 : 1}`;
+      });
+      const left = d.phase.remaining_ms;
+      const held = (d.state === 1 && d.modes.emergency && !d.modes.emergency_ew) || (d.state === 4 && d.modes.emergency && d.modes.emergency_ew);
+      $("ns-count").textContent = (d.state === 1 || d.state === 2) && !held ? Math.ceil(left / 1000) : "";
+      $("ew-count").textContent = (d.state === 4 || d.state === 5) && !held ? Math.ceil(left / 1000) : "";
+      $("walkg").classList.toggle("walkon", d.modes.walk);
+      $("cam").className = "pill " + (d.lost ? "bad" : "ok");
+      const T = d.timings, g = T.green_ms.map(ms => Math.round(ms / 1000) + " s");
+      g.forEach((t, i) => $("gt" + i).textContent = t);
+      $("fb-green").textContent = g[1]; $("fb-wd").textContent = Math.round(T.watchdog_ms / 1000) + " s"; $("em-max").textContent = Math.round(d.modes.emergency_max_ms / 1000) + " s";
+      $("cam").lastElementChild.textContent = d.lost ? `no data: fallback, level 1 (${g[1]} greens)` : "data OK";
+      meter("m-ns", d.ns_level); meter("m-ew", d.ew_level);
+      $("v-ns").textContent = d.ns_level; $("v-ew").textContent = d.ew_level;
+      $("phase-name").textContent = d.state_name;
+      $("phase-left").textContent = d.state === 8 ? "until night mode ends" : held ? "held for the emergency vehicle" : sec(left) + " left";
+      const bar = $("phase-bar"); bar.style.width = (d.state === 8 ? 0 : held ? 100 : 100 * d.phase.elapsed_ms / Math.max(1, d.phase.len_ms)) + "%";
+      bar.className = d.state === 1 || d.state === 4 ? "g" : d.state === 2 || d.state === 5 ? "y" : "r";
+      if (d.rx.last === null) { $("rx").textContent = "none yet"; $("rx-sub").textContent = ""; }
+      else {
+        $("rx").textContent = `0x${d.rx.last.toString(16).toUpperCase().padStart(2, "0")} = ${bits(d.rx.last)}`;
+        const b = d.rx.last, flags = [];
+        if (b & 0x80) flags.push((b & 0x40) ? "emergency EW" : "emergency NS");
+        if (b & 0x20) flags.push("night");
+        if (b & 0x10) flags.push("pedestrian");
+        const bad = (b & 0x40) && !(b & 0x80);
+        $("rx-sub").textContent = `NS ${(b >> 2) & 3} · EW ${b & 3}` + (bad ? " · invalid combination: ignored" : flags.length ? " · " + flags.join(", ") : "") + ` · ${d.rx.count} received · ${sec(d.rx.age_ms)} ago`;
+      }
+      sending = d.web.on;
+      webNight = d.web.night;
+      $("b-night").classList.toggle("on", d.web.night);
+      document.querySelectorAll("#seg-em button").forEach(b => b.classList.toggle("sel", b.dataset.em === d.web.emergency));
+      $("m-ped").textContent = d.modes.walk ? "WALK (both roads red)" : d.modes.ped_waiting ? "button pressed, walk after the next yellow" : "–";
+      $("m-em").textContent = d.modes.emergency ? (d.modes.emergency_ew ? "vehicle on EW" : "vehicle on NS") : "–";
+      $("m-night").textContent = d.state === 8 ? "flashing" : d.modes.night ? "requested, waiting for the all-red" : "off";
+      $("go").textContent = sending ? "Stop sending" : "Start sending";
+      $("go").classList.toggle("on", sending);
+      $("send-note").textContent = sending ? "Sending a byte every 0.5 s" : "Sends one byte every 0.5 s, like the camera program.";
+      const s = d.serial;
+      $("serial-note").innerHTML = `Or use the real camera program: <span class="mono">camera/bin/sender --port socket://localhost:${s.tcp}</span>` +
+        (s.pty ? ` (or <span class="mono">${s.pty}</span>)` : "") + ` · connected clients: ${s.clients}`;
+      $("log").textContent = d.log.slice().reverse().join("\n");
+      $("foot").textContent = `Simulated clock ${(d.hz / 1000).toLocaleString()} kHz at ${d.baud} baud (the real board runs 27 MHz and 115200: every duration in seconds is the same).` + (d.lag ? " WARNING: this computer is too slow for this clock speed, timings are stretched." : "");
+    }
 
-    <section class="card" aria-label="Board">
-      <h2>The board's six LEDs</h2>
-      <div class="board" id="board"></div>
-      <p class="note">The LEDs are active-low: a pin at 0 lights the LED, exactly as on the real board. Pins 15 to 20 are in <span class="mono">tang_nano_20k.cst</span>.</p>
-
-      <h2 style="margin-top:22px">Inside the FPGA</h2>
-      <div class="row"><span class="k">Camera link (watchdog)</span><span class="v"><span id="cam" class="pill"><i></i><span>…</span></span></span></div>
-      <div class="row"><span class="k">NS level the light uses</span><span class="v"><span class="meter" id="m-ns"></span><span id="v-ns" class="mono">–</span></span></div>
-      <div class="row"><span class="k">EW level the light uses</span><span class="v"><span class="meter" id="m-ew"></span><span id="v-ew" class="mono">–</span></span></div>
-      <div class="row" style="display:block">
-        <div style="display:flex;justify-content:space-between"><span class="k">Now</span><span class="v"><span id="phase-name">–</span> · <span id="phase-left" class="mono">–</span></span></div>
-        <div class="bar"><div id="phase-bar"></div></div>
-      </div>
-      <div class="row"><span class="k">Last byte received</span><span class="v"><span class="mono" id="rx">none yet</span><span class="sub" id="rx-sub"></span></span></div>
-    </section>
-
-    <section class="card" aria-label="Send levels">
-      <h2>Send levels (instead of the camera)</h2>
-      <div class="ctl"><label>North – South</label><div class="seg" id="seg-ns"></div></div>
-      <div class="ctl"><label>East – West</label><div class="seg" id="seg-ew"></div></div>
-      <div class="ctl"><button class="go" id="go">Start sending</button><span class="note" id="send-note" style="margin:0">Sends one byte every 0.5 s, like the camera program.</span></div>
-      <table class="t">
-        <tr><th>level</th><td>0</td><td>1</td><td>2</td><td>3</td></tr>
-        <tr><th>green time</th><td id="gt0">4 s</td><td id="gt1">6 s</td><td id="gt2">8 s</td><td id="gt3">10 s</td></tr>
-      </table>
-      <p class="note">A green that is already lit is never changed. A new level applies from the next green. Stop sending and the board falls back to <span id="fb-green">6 s</span> greens after <span id="fb-wd">3 s</span>.</p>
-      <p class="note" id="serial-note"></p>
-    </section>
-
-    <section class="card" aria-label="Special modes">
-      <h2>Special modes (sent in the same byte)</h2>
-      <div class="modes">
-        <button class="tog" id="b-ped">Pedestrian button</button>
-        <button class="tog" id="b-night">Night mode</button>
-      </div>
-      <div class="ctl"><label>Emergency vehicle</label><div class="seg" id="seg-em">
-        <button data-em="off" class="wide3">none</button><button data-em="ns" class="wide3">on NS</button><button data-em="ew" class="wide3">on EW</button></div></div>
-      <div class="row"><span class="k">Pedestrians</span><span class="v" id="m-ped">–</span></div>
-      <div class="row"><span class="k">Emergency</span><span class="v" id="m-em">–</span></div>
-      <div class="row"><span class="k">Night</span><span class="v" id="m-night">–</span></div>
-      <p class="note">A button press waits for the next yellow, then both roads stay red for the walk phase (WALK lights). An emergency vehicle gets its road's green as fast as it is safe and keeps it while it is there (at most <span id="em-max">30 s</span>). Night mode starts at the next all-red: NS flashes yellow, EW flashes red. If the camera data stops, all three modes switch off by themselves.</p>
-    </section>
-
-    <section class="card wide" aria-label="Log">
-      <h2>Log</h2>
-      <pre class="log" id="log"></pre>
-    </section>
-  </div>
-  <footer id="foot"></footer>
-</main>
-
-<script>
-const $ = id => document.getElementById(id);
-const LABELS = ["NS R", "NS Y", "NS G", "EW R", "EW Y", "EW G"], COLORS = ["r", "y", "g", "r", "y", "g"];
-let want = { ns: 0, ew: 0 };
-
-$("board").innerHTML = LABELS.map((l, i) =>
-  `<div><div class="led ${COLORS[i]}" id="led${i}"></div><b>${l}</b><span>LED${i}</span><span class="pin mono" id="pin${i}">pin –</span></div>`).join("");
-$("m-ns").innerHTML = $("m-ew").innerHTML = "<i></i><i></i><i></i>";
-for (const road of ["ns", "ew"]) {
-  $("seg-" + road).innerHTML = [0, 1, 2, 3].map(n => `<button data-r="${road}" data-n="${n}" aria-label="${road.toUpperCase()} level ${n}">${n}</button>`).join("");
-}
-document.querySelectorAll(".seg button").forEach(b => b.onclick = () => {
-  want[b.dataset.r] = +b.dataset.n; paintSeg();
-  if (sending) send();
-});
-$("go").onclick = () => { if (sending) fetch("/send?stop=1"); else send(); };
-function send(extra) { fetch(`/send?ns=${want.ns}&ew=${want.ew}` + (extra || "")); }
-let webNight = false;
-$("b-ped").onclick = () => send("&ped=1");
-$("b-night").onclick = () => send("&night=" + (webNight ? "0" : "1"));
-document.querySelectorAll("#seg-em button").forEach(b => b.onclick = () => send("&em=" + b.dataset.em));
-function paintSeg() {
-  document.querySelectorAll(".seg button").forEach(b => b.classList.toggle("sel", want[b.dataset.r] === +b.dataset.n));
-}
-paintSeg();
-
-let sending = false;
-function lamps(prefix, color) {
-  for (const c of ["r", "y", "g"]) $(`${prefix}-${c}`).classList.toggle("on", color.toLowerCase() === c);
-}
-function meter(id, level) { [...$(id).children].forEach((el, i) => el.classList.toggle("f", i < level)); }
-const bits = b => b.toString(2).padStart(8, "0").replace(/(....)(....)/, "$1 $2");
-const sec = ms => (ms / 1000).toFixed(1) + " s";
-
-function render(d) {
-  lamps("ns", d.ns); lamps("ew", d.ew);
-  d.leds.forEach((on, i) => {
-    $("led" + i).classList.toggle("on", on);
-    $("pin" + i).textContent = `pin ${d.led_pins[i]} = ${on ? 0 : 1}`;
-  });
-  const left = d.phase.remaining_ms;
-  const held = (d.state === 1 && d.modes.emergency && !d.modes.emergency_ew) || (d.state === 4 && d.modes.emergency && d.modes.emergency_ew);
-  $("ns-count").textContent = (d.state === 1 || d.state === 2) && !held ? Math.ceil(left / 1000) : "";
-  $("ew-count").textContent = (d.state === 4 || d.state === 5) && !held ? Math.ceil(left / 1000) : "";
-  $("walkg").classList.toggle("walkon", d.modes.walk);
-  $("cam").className = "pill " + (d.lost ? "bad" : "ok");
-  const T = d.timings, g = T.green_ms.map(ms => Math.round(ms / 1000) + " s");
-  g.forEach((t, i) => $("gt" + i).textContent = t);
-  $("fb-green").textContent = g[1]; $("fb-wd").textContent = Math.round(T.watchdog_ms / 1000) + " s"; $("em-max").textContent = Math.round(d.modes.emergency_max_ms / 1000) + " s";
-  $("cam").lastElementChild.textContent = d.lost ? `no data: fallback, level 1 (${g[1]} greens)` : "data OK";
-  meter("m-ns", d.ns_level); meter("m-ew", d.ew_level);
-  $("v-ns").textContent = d.ns_level; $("v-ew").textContent = d.ew_level;
-  $("phase-name").textContent = d.state_name;
-  $("phase-left").textContent = d.state === 8 ? "until night mode ends" : held ? "held for the emergency vehicle" : sec(left) + " left";
-  const bar = $("phase-bar"); bar.style.width = (d.state === 8 ? 0 : held ? 100 : 100 * d.phase.elapsed_ms / Math.max(1, d.phase.len_ms)) + "%";
-  bar.className = d.state === 1 || d.state === 4 ? "g" : d.state === 2 || d.state === 5 ? "y" : "r";
-  if (d.rx.last === null) { $("rx").textContent = "none yet"; $("rx-sub").textContent = ""; }
-  else {
-    $("rx").textContent = `0x${d.rx.last.toString(16).toUpperCase().padStart(2, "0")} = ${bits(d.rx.last)}`;
-    const b = d.rx.last, flags = [];
-    if (b & 0x80) flags.push((b & 0x40) ? "emergency EW" : "emergency NS");
-    if (b & 0x20) flags.push("night");
-    if (b & 0x10) flags.push("pedestrian");
-    const bad = (b & 0x40) && !(b & 0x80);
-    $("rx-sub").textContent = `NS ${(b >> 2) & 3} · EW ${b & 3}` + (bad ? " · invalid combination: ignored" : flags.length ? " · " + flags.join(", ") : "") + ` · ${d.rx.count} received · ${sec(d.rx.age_ms)} ago`;
-  }
-  sending = d.web.on;
-  webNight = d.web.night;
-  $("b-night").classList.toggle("on", d.web.night);
-  document.querySelectorAll("#seg-em button").forEach(b => b.classList.toggle("sel", b.dataset.em === d.web.emergency));
-  $("m-ped").textContent = d.modes.walk ? "WALK (both roads red)" : d.modes.ped_waiting ? "button pressed, walk after the next yellow" : "–";
-  $("m-em").textContent = d.modes.emergency ? (d.modes.emergency_ew ? "vehicle on EW" : "vehicle on NS") : "–";
-  $("m-night").textContent = d.state === 8 ? "flashing" : d.modes.night ? "requested, waiting for the all-red" : "off";
-  $("go").textContent = sending ? "Stop sending" : "Start sending";
-  $("go").classList.toggle("on", sending);
-  $("send-note").textContent = sending ? "Sending a byte every 0.5 s" : "Sends one byte every 0.5 s, like the camera program.";
-  const s = d.serial;
-  $("serial-note").innerHTML = `Or use the real camera program: <span class="mono">camera/bin/sender --port socket://localhost:${s.tcp}</span>` +
-    (s.pty ? ` (or <span class="mono">${s.pty}</span>)` : "") + ` · connected clients: ${s.clients}`;
-  $("log").textContent = d.log.slice().reverse().join("\n");
-  $("foot").textContent = `Simulated clock ${(d.hz / 1000).toLocaleString()} kHz at ${d.baud} baud (the real board runs 27 MHz and 115200: every duration in seconds is the same).` + (d.lag ? " WARNING: this computer is too slow for this clock speed, timings are stretched." : "");
-}
-
-function conn(ok) {
-  $("conn").className = "pill " + (ok ? "ok" : "bad");
-  $("conn").lastElementChild.textContent = ok ? "virtual board running" : "not connected";
-}
-let first = true;
-async function poll() {
-  try {
-    const d = await (await fetch("/state", { cache: "no-store" })).json();
-    if (first) { want = { ns: d.web.ns, ew: d.web.ew }; paintSeg(); first = false; }
-    conn(true); render(d);
-  } catch (e) { conn(false); }
-}
-setInterval(poll, 100); poll();
-</script>
+    function conn(ok) {
+      $("conn").className = "pill " + (ok ? "ok" : "bad");
+      $("conn").lastElementChild.textContent = ok ? "virtual board running" : "not connected";
+    }
+    let first = true;
+    async function poll() {
+      try {
+        const d = await (await fetch("/state", { cache: "no-store" })).json();
+        if (first) { want = { ns: d.web.ns, ew: d.web.ew }; paintSeg(); first = false; }
+        conn(true); render(d);
+      } catch (e) { conn(false); }
+    }
+    setInterval(poll, 100); poll();
+  </script>
 </body>
+
 </html>

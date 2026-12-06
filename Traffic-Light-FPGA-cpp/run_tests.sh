@@ -39,7 +39,7 @@ if command -v cmake >/dev/null && command -v g++ >/dev/null; then
     if ./build_cpp.sh > sim/build_cpp.out 2>&1; then
         CAMERA_BUILT=1
         if out=$(camera/bin/test_sender 2>&1); then echo "PASS: camera/test_sender ($(echo "$out" | grep -E '^Ran'))"
-        else echo "FAIL: camera/test_sender"; echo "$out" | tail -20; fail=1; fi
+    else echo "FAIL: camera/test_sender"; echo "$out" | tail -20; fail=1; fi
     else
         echo "FAIL: the camera programs did not build (is OpenCV installed?)"; tail -5 sim/build_cpp.out; fail=1
     fi
@@ -56,7 +56,7 @@ if [ "$1" = "--full" ]; then
             echo "${line:-FAIL (no result line): $t}"
             echo "$line" | grep -q "^PASS" || fail=1
         done
-    else echo "FAIL (compile): replay"; cat sim/replay.err; fail=1; fi
+else echo "FAIL (compile): replay"; cat sim/replay.err; fail=1; fi
 fi
 
 if [ "$1" = "--full" ] || [ "$1" = "--quick-e2e" ]; then
@@ -86,17 +86,17 @@ echo "$out" | grep -q "^FAIL" && fail=1
 if command -v x86_64-w64-mingw32-g++-posix >/dev/null; then
     echo "== Windows port: cross-compile check (compiles and links, does not run) =="
     if out=$(./check_windows_port.sh 2>&1); then echo "PASS: camera programs compile and link for Windows"
-    else echo "FAIL: Windows cross-compile"; echo "$out" | grep FAIL | head -5; fail=1; fi
+else echo "FAIL: Windows cross-compile"; echo "$out" | grep FAIL | head -5; fail=1; fi
 fi
 
 if command -v verilator >/dev/null; then
     echo "== lint (verilator) =="
     verilator --lint-only -Wall --top-module traffic_top src/traffic_top.sv src/uart_rx.sv src/watchdog.sv src/traffic_fsm.sv \
-        && echo "PASS: lint traffic_top" || { echo "FAIL: lint traffic_top"; fail=1; }
+    && echo "PASS: lint traffic_top" || { echo "FAIL: lint traffic_top"; fail=1; }
     verilator --lint-only -Wall --top-module traffic_top_nano20k src/traffic_top_nano20k.sv src/traffic_top.sv src/uart_rx.sv src/watchdog.sv src/traffic_fsm.sv \
-        && echo "PASS: lint traffic_top_nano20k" || { echo "FAIL: lint traffic_top_nano20k"; fail=1; }
+    && echo "PASS: lint traffic_top_nano20k" || { echo "FAIL: lint traffic_top_nano20k"; fail=1; }
     verilator --lint-only -Wall --top-module traffic_light src/traffic_light.sv \
-        && echo "PASS: lint traffic_light" || { echo "FAIL: lint traffic_light"; fail=1; }
+    && echo "PASS: lint traffic_light" || { echo "FAIL: lint traffic_light"; fail=1; }
 fi
 
 if command -v yosys >/dev/null; then

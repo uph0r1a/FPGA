@@ -39,7 +39,7 @@ case "$mode" in
             mkdir -p sim
             camera/bin/make_synthetic_video "$video" > /dev/null
         fi
-        camera/bin/sender --port "$port" --video "$video" --hold 1.5 ;;
+    camera/bin/sender --port "$port" --video "$video" --hold 1.5 ;;
     modes)
         # A scripted tour (about 65 s), then you can keep typing commands yourself.
         echo "Scripted tour: busy NS, pedestrian button, emergency on EW, night mode, back to day."
@@ -52,6 +52,6 @@ case "$mode" in
             echo "night off"; sleep 8
             echo "1 3"
             cat
-        } | camera/bin/sender --port "$port" --fake ;;
+    } | camera/bin/sender --port "$port" --fake ;;
     *) echo "Usage: ./run_demo.sh [camera | fake | video [file] | modes]"; exit 2 ;;
 esac

@@ -27,7 +27,7 @@ add_library(camera_lib STATIC camera_common.cpp serial_port.cpp synthetic_video.
 target_include_directories(camera_lib PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} ${OpenCV_INCLUDE_DIRS})
 target_link_libraries(camera_lib PUBLIC ${OpenCV_LIBS} Threads::Threads)
 if(WIN32)
-  target_link_libraries(camera_lib PUBLIC ws2_32 advapi32)   # sockets and the list of COM ports
+  target_link_libraries(camera_lib PUBLIC ws2_32 advapi32) # sockets and the list of COM ports
 endif()
 
 add_executable(sender sender.cpp)

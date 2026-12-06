@@ -5,11 +5,15 @@
 
 #include "camera_common.hpp"
 
-int main(int argc, char** argv) {
+int main(int argc, char **argv)
+{
     std::string path = (argc > 1) ? argv[1] : "synthetic.avi";
-    try {
+    try
+    {
         cam::make_synthetic_video(path);
-    } catch (const std::exception& e) {
+    }
+    catch (const std::exception &e)
+    {
         std::cerr << e.what() << std::endl;
         return 1;
     }
