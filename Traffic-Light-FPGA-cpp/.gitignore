@@ -1,0 +1,9 @@
+virtual_board/build/
+sim/*
+!sim/.gitkeep
+camera/bin/
+virtual_board/bin/
+camera/build/
+camera/build.log
+build/
+virtual_board/build.log

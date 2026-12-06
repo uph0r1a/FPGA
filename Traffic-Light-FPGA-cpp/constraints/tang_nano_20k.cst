@@ -1,0 +1,35 @@
+//File Title: Physical Constraints file for traffic_top on the Sipeed Tang Nano 20K
+//Device: GW2AR-18C, part number GW2AR-LV18QN88C8/I7 (QFN88). NOT the GW2A-LV18PG256 of the Tang Primer 20K.
+//
+//Pin numbers and I/O standard come from Sipeed's official examples (github.com/sipeed/TangNano-20K-example):
+//  clock    : pin 4  (27 MHz crystal)                  led/blink_leds/src/blink_leds.cst
+//  6 LEDs   : pins 15..20 = LED0..LED5, ACTIVE-LOW     led/flow_led (drives them with  assign leds = ~leds_value)
+//  UART     : pin 70 = FPGA receive (BL616 USB-C bridge -> FPGA), pin 69 = FPGA transmit (unused here)   uart/src/top.cst
+//All of these pins use LVCMOS33.
+//
+//Lamp order, left to right on the board:  LED0 LED1 LED2 | LED3 LED4 LED5
+//                                         NS_R NS_Y NS_G | EW_R EW_Y EW_G
+//Pedestrian "Walk" output: NO PIN is assigned on purpose (no free output pin has been confirmed for this board, and a guessed
+//pin could be wired to something else). The board is built from traffic_top_nano20k.sv, which leaves Walk unconnected.
+//With a confirmed pin: add  IO_LOC "Walk" <pin>;  IO_PORT "Walk" IO_TYPE=LVCMOS33 DRIVE=8;  here and build traffic_top instead.
+//Active-low means a 0 on the pin lights the LED. traffic_top handles that with Lamps_Active_Low = 1 (the default).
+
+IO_LOC "Clock" 4;
+IO_PORT "Clock" IO_TYPE=LVCMOS33 PULL_MODE=UP;
+
+IO_LOC "Uart_Rx" 70;
+IO_PORT "Uart_Rx" IO_TYPE=LVCMOS33 PULL_MODE=UP;   // Pull-up so the line idles high (= "no data") if it is ever undriven. Sipeed's uart example leaves this off; harmless either way.
+
+IO_LOC "NS_R" 15;
+IO_PORT "NS_R" IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=8;
+IO_LOC "NS_Y" 16;
+IO_PORT "NS_Y" IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=8;
+IO_LOC "NS_G" 17;
+IO_PORT "NS_G" IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=8;
+
+IO_LOC "EW_R" 18;
+IO_PORT "EW_R" IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=8;
+IO_LOC "EW_Y" 19;
+IO_PORT "EW_Y" IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=8;
+IO_LOC "EW_G" 20;
+IO_PORT "EW_G" IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=8;

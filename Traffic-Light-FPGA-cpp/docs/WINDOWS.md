@@ -1,0 +1,57 @@
+# Windows
+
+**Status, honestly:** the camera programs (`sender`, `tune_thresholds`, `make_synthetic_video`, `test_sender`) now have a Windows
+version of everything that was Linux/macOS-only (serial port through the Win32 API, sockets through Winsock, sleeping, local time,
+Ctrl+C). It has been **compiled and linked with the MinGW Windows compiler on Linux, but never run on Windows**: I had no Windows
+machine, and the Windows emulator I tried would not start in my sandbox. Treat the first run on your machine as the real test, and
+start with `windows_smoke_test.exe` (below).
+
+What is **not** available on Windows: the virtual board (`virtual_board`, `test_e2e`) and `capture_trace`. They use Verilator, `fork`,
+pseudo terminals and Linux file locking. Use WSL2 (Ubuntu) for them, see the end.
+
+## Build
+
+1. Install **CMake** and a C++ compiler: *Visual Studio Build Tools* (workload "Desktop development with C++"), or MinGW-w64.
+2. Install **OpenCV**: either the prebuilt package from opencv.org (unzip, e.g. to `C:\opencv`), or `vcpkg install opencv4`.
+3. From the project folder, in a "Developer Command Prompt" (or any prompt with CMake and the compiler on the PATH):
+
+   ```bat
+   build_windows.bat -DOpenCV_DIR=C:\opencv\build
+   ```
+
+   (with vcpkg: `build_windows.bat -DCMAKE_TOOLCHAIN_FILE=C:\vcpkg\scripts\buildsystems\vcpkg.cmake`).
+   The programs end up in `camera\bin\`.
+4. Windows must find OpenCV's DLLs when a program starts: add OpenCV's `bin` folder (e.g. `C:\opencv\build\x64\vc16\bin`) to the PATH,
+   or copy the `opencv_world*.dll` next to `sender.exe`.
+
+## Check that it works
+
+```bat
+camera\bin\windows_smoke_test.exe      :: serial/socket code: must end with SMOKE OK; it also lists your COM ports
+camera\bin\test_sender.exe             :: the camera tests (some need a few seconds)
+camera\bin\sender.exe --list-ports     :: with the board plugged in, its COM port is listed
+camera\bin\sender.exe --fake --dry-run :: type 3 1 and Enter: prints the byte, no board needed
+```
+
+## Use it with the board
+
+Find the board's port in **Device Manager > Ports (COM & LPT)** (or `sender.exe --list-ports`), then:
+
+```bat
+camera\bin\sender.exe --port COM5                 :: laptop camera -> board (COM10 and higher work too)
+camera\bin\sender.exe --fake --port COM5          :: type levels by hand: 3 1, ped, night on, em ns ...
+```
+
+`--list-cameras` only exists on Linux; on Windows use `--camera 0`, `--camera 1`, ... The preview window works the same on all systems:
+`q` quits, and so does closing it with its X button.
+
+## The virtual board on Windows (WSL2)
+
+Install WSL2 with Ubuntu, then follow the Linux instructions in the README inside Ubuntu (`./build_cpp.sh`,
+`virtual_board/bin/virtual_board`). Open `http://localhost:8080` in your Windows browser. A Windows `sender.exe` should be able to
+feed it with `--port socket://localhost:7777` (WSL2 normally forwards localhost); that combination is untested.
+
+## Re-checking the port on Linux
+
+`./check_windows_port.sh` cross-compiles everything for Windows (needs `sudo apt install g++-mingw-w64-x86-64-posix`). It is part of the
+GitHub Actions workflow. It proves the code compiles and links, not that it behaves.
