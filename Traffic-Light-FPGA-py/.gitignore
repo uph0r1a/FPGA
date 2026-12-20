@@ -1,0 +1,6 @@
+virtual_board/build/
+sim/
+build/
+__pycache__/
+*.pyc
+test.avi

@@ -1,0 +1,38 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Virtual traffic light</title>
+<style>
+  body { font-family: sans-serif; background: #222; color: #eee; text-align: center; }
+  .roads { display: flex; justify-content: center; gap: 60px; margin: 30px; }
+  .light { background: #000; border-radius: 14px; padding: 12px; width: 70px; margin: auto; }
+  .lamp { width: 60px; height: 60px; border-radius: 50%; margin: 8px 0; background: #333; }
+  .on.r { background: #f33; } .on.y { background: #fc0; } .on.g { background: #3d3; }
+  button { font-size: 16px; padding: 8px 14px; margin: 4px; }
+</style></head>
+<body>
+<h2>Virtual traffic light (the real FPGA design, simulated)</h2>
+<div class="roads">
+  <div><h3>North-South</h3><div class="light" id="ns"><div class="lamp r"></div><div class="lamp y"></div><div class="lamp g"></div></div></div>
+  <div><h3>East-West</h3><div class="light" id="ew"><div class="lamp r"></div><div class="lamp y"></div><div class="lamp g"></div></div></div>
+</div>
+<p>Send a byte by hand (instead of the camera):
+  <button onclick="send_byte_to_board(0)">nobody busy</button> <button onclick="send_byte_to_board(2)">NS busy</button>
+  <button onclick="send_byte_to_board(1)">EW busy</button> <button onclick="send_byte_to_board(3)">both busy</button></p>
+<p>Bytes received by the board (newest last): <b id="rx">none yet</b></p>
+<p id="warn" style="color:#f93"></p>
+<script>
+function send_byte_to_board(b) { fetch('/send/' + b); }
+// pins: bit5..bit0 = NS_R NS_Y NS_G EW_R EW_Y EW_G, and they are active-low: 0 = lamp lit
+function show_lamps(id, bits) {
+  document.querySelectorAll('#' + id + ' .lamp').forEach((el, i) => el.classList.toggle('on', ((bits >> (2 - i)) & 1) === 0));
+}
+async function refresh_page() {
+  try {
+    const s = await (await fetch('/state')).json();
+    show_lamps('ns', (s.pins >> 3) & 7); show_lamps('ew', s.pins & 7);
+    document.getElementById('rx').textContent = s.rx.length ? s.rx.map(b => '0x0' + b).join('  ') : 'none yet';
+    document.getElementById('warn').textContent = s.slow ? 'Warning: this computer is too slow, the light runs slower than real time.' : '';
+  } catch (e) {}
+}
+setInterval(refresh_page, 150);
+</script>
+</body></html>
