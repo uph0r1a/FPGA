@@ -1,110 +1,146 @@
-`timescale 1ns / 1ps
+`timescale 1ns / 1ps  // Simulation time units: "#5" means 5 ns.
 
 // =====================================================================================
-// TEST 2: the serial receiver.
-// The test plays the part of the PC: it wiggles the wire exactly like a real serial line
-// (start bit, 8 data bits, stop bit) and checks that the right byte comes out.
-// Uses the real board numbers: 27 MHz clock, 115200 baud.
+// Self-checking testbench for uart_rx, at the REAL board settings (27 MHz clock, 115200 baud).
+// Simulation only. A "fake PC" wiggles the Rx wire by hand, byte by byte, and the monitor
+// records every byte the receiver reports. At the end the two lists must be identical.
+//
+// What it tries:
+//   1. ordinary bytes, including the extremes 0x00 and 0xFF and alternating patterns
+//   2. bytes sent back-to-back with NO gap between them
+//   3. a bad stop bit (framing error): the byte must be dropped, and the next one still received;
+//      also a long "break" (line held low for 25 bit-times) that must produce no bytes at all
+//   4. a short noise blip on the line: must be ignored
+//   5. a sender whose clock is off by up to +-3 %  (real PCs are never exactly on 115200)
+//   6. bytes starting at many different moments relative to our clock (nothing is aligned)
+//   Also: "Valid" must be high for exactly one clock tick per byte.
 // =====================================================================================
 module tb_uart_rx;
 
-    localparam int Clock_Frequency      = 27_000_000;
-    localparam int Baud_Rate            = 115_200;
-    localparam int Normal_Ticks_Per_Bit = Clock_Frequency / Baud_Rate;
+    parameter int unsigned CLK_HZ = 27_000_000;
+    parameter int unsigned BAUD   = 115_200;
 
-    logic       Clock = 0;
-    logic       wire_to_receiver = 1;       // the serial wire; 1 = idle
-    logic [7:0] received_byte;
-    logic       received_byte_is_new;
+    localparam real CLK_PERIOD_NS = 1.0e9 / CLK_HZ;       // 37.037 ns
+    localparam real BIT_NS        = 1.0e9 / BAUD;         // 8680.6 ns
 
-    always #18.5 Clock = ~Clock;            // about 27 MHz
+    logic       Clock = 1'b0;
+    logic       Rx    = 1'b1;                             // The line idles high.
+    logic [7:0] Data;
+    logic       Valid;
 
-    uart_rx #(.Clock_Frequency(Clock_Frequency), .Baud_Rate(Baud_Rate)) receiver_under_test (
-        .Clock(Clock),
-        .Serial_Line(wire_to_receiver),
-        .Received_Byte(received_byte),
-        .Received_Byte_Is_New(received_byte_is_new)
+    always #(CLK_PERIOD_NS / 2.0) Clock = ~Clock;
+
+    uart_rx #(.Clock_Frequency(CLK_HZ), .Baud_Rate(BAUD)) uut (
+        .Clock(Clock), .Rx(Rx), .Data(Data), .Valid(Valid)
     );
 
-    // Count the bytes the receiver reports, and remember the last one.
-    int         bytes_received  = 0;
-    logic [7:0] last_byte_received;
-    always @(posedge Clock) begin
-        if (received_byte_is_new) begin
-            bytes_received     = bytes_received + 1;
-            last_byte_received = received_byte;
+    /********** "FAKE PC": sends one byte, the way a real serial port does **********/
+    task automatic send_byte(input logic [7:0] d, input real bit_ns, input bit good_stop);
+        Rx = 1'b0;            #(bit_ns);                  // start bit (low)
+        for (int i = 0; i < 8; i++) begin
+            Rx = d[i];        #(bit_ns);                  // data bits, least significant first
         end
+        Rx = good_stop ? 1'b1 : 1'b0;  #(bit_ns);         // stop bit (high, unless we are testing a framing error)
+        Rx = 1'b1;
+    endtask
+
+    /********** LISTS: what we sent vs what the receiver reported **********/
+    logic [7:0]  exp_log [0:511];
+    logic [7:0]  rx_log  [0:511];
+    int unsigned exp_n = 0, rx_n = 0, wide_pulses = 0;
+    logic        prev_valid = 1'b0;
+
+    task automatic expect_and_send(input logic [7:0] d, input real bit_ns);   // Send a good byte and remember that we must see it.
+        exp_log[exp_n] = d;
+        exp_n++;
+        send_byte(d, bit_ns, 1'b1);
+    endtask
+
+    always @(negedge Clock) begin                         // Monitor: runs half a tick after the receiver updated.
+        if (Valid) begin
+            if (prev_valid) wide_pulses++;                // Valid must never stay high for two ticks in a row.
+            rx_log[rx_n] = Data;
+            rx_n++;
+        end
+        prev_valid = Valid;
     end
 
-    // Wait for a number of clock ticks.
-    task wait_ticks(input int number_of_ticks);
-        repeat (number_of_ticks) @(posedge Clock);
-    endtask
-
-    // Send one byte on the wire. ticks_per_bit lets us test senders that are a bit fast or slow.
-    task send_byte(input logic [7:0] byte_to_send, input logic stop_bit_value, input int ticks_per_bit);
-        wire_to_receiver = 0;                       // start bit
-        wait_ticks(ticks_per_bit);
-        for (int bit_number = 0; bit_number < 8; bit_number = bit_number + 1) begin
-            wire_to_receiver = byte_to_send[bit_number];     // data bits, bit 0 first
-            wait_ticks(ticks_per_bit);
-        end
-        wire_to_receiver = stop_bit_value;          // stop bit (1 = correct, 0 = deliberately wrong)
-        wait_ticks(ticks_per_bit);
-        wire_to_receiver = 1;                       // idle for two bit times before the next byte
-        wait_ticks(ticks_per_bit * 2);
-    endtask
-
-    int errors = 0;
-    int bytes_before;
-
-    // Send a byte normally and check that exactly one new byte arrived, with the same value.
-    task send_and_check(input logic [7:0] byte_to_send);
-        bytes_before = bytes_received;
-        send_byte(byte_to_send, 1, Normal_Ticks_Per_Bit);
-        if (bytes_received != bytes_before + 1 || last_byte_received !== byte_to_send) begin
-            errors = errors + 1;
-            $display("FAIL: sent %02x but the receiver gave %02x (%0d new bytes)", byte_to_send, last_byte_received, bytes_received - bytes_before);
-        end
-    endtask
-
-    // Send two bytes with a sender whose bit time is wrong by a few percent.
-    task send_with_wrong_speed_and_check(input int ticks_per_bit);
-        bytes_before = bytes_received;
-        send_byte(8'hA6, 1, ticks_per_bit);
-        send_byte(8'h59, 1, ticks_per_bit);
-        if (bytes_received != bytes_before + 2 || last_byte_received !== 8'h59) begin
-            errors = errors + 1;
-            $display("FAIL: sender with %0d ticks per bit: receiver got %0d of 2 bytes", ticks_per_bit, bytes_received - bytes_before);
-        end
-    endtask
+    /********** TEST SCRIPT **********/
+    int unsigned mismatches;
+    logic [15:0] lfsr = 16'hBEEF;                         // Pseudo-random numbers (repeatable).
 
     initial begin
-        wait_ticks(100);
+        $dumpfile("sim/uart_rx.vcd");
+        $dumpvars(0, tb_uart_rx);
 
-        // Seven normal bytes, including the four values the camera program really sends (0 to 3).
-        send_and_check(8'h00);
-        send_and_check(8'h01);
-        send_and_check(8'h02);
-        send_and_check(8'h03);
-        send_and_check(8'hA5);
-        send_and_check(8'hFF);
-        send_and_check(8'h5A);
+        #(20 * BIT_NS);                                   // Line idle for a while.
 
-        // Real serial lines are never exact: a sender 3 % too fast, then 3 % too slow.
-        send_with_wrong_speed_and_check(Normal_Ticks_Per_Bit * 97 / 100);
-        send_with_wrong_speed_and_check(Normal_Ticks_Per_Bit * 103 / 100);
+        // 1. ordinary bytes, each starting at a different moment relative to our clock
+        expect_and_send(8'h00, BIT_NS);  #(3 * BIT_NS + 11.0);
+        expect_and_send(8'hFF, BIT_NS);  #(2 * BIT_NS + 23.0);
+        expect_and_send(8'h55, BIT_NS);  #(2 * BIT_NS + 5.0);
+        expect_and_send(8'hAA, BIT_NS);  #(4 * BIT_NS + 17.0);
+        expect_and_send(8'h0D, BIT_NS);  #(2 * BIT_NS + 29.0);     // = the byte for NS=3, EW=1
+        expect_and_send(8'h01, BIT_NS);  #(3 * BIT_NS + 2.0);
+        expect_and_send(8'hA5, BIT_NS);  #(5 * BIT_NS);
 
-        // A byte whose stop bit is wrong (0 instead of 1) must be thrown away.
-        bytes_before = bytes_received;
-        send_byte(8'h77, 0, Normal_Ticks_Per_Bit);
-        if (bytes_received != bytes_before) begin
-            errors = errors + 1;
-            $display("FAIL: a byte with a wrong stop bit was accepted");
+        // 2. back-to-back, no gap at all
+        for (int i = 0; i < 8; i++) expect_and_send(8'(8'h30 + i * 17), BIT_NS);
+        #(5 * BIT_NS);
+
+        // 3. framing error (stop bit low): must NOT be reported; the next good byte must still work
+        send_byte(8'h42, BIT_NS, 1'b0);
+        #(4 * BIT_NS);
+        expect_and_send(8'h3C, BIT_NS);
+        #(3 * BIT_NS);
+        send_byte(8'h00, BIT_NS, 1'b0);                   // Worst case: all-zero data AND a low stop bit (a "break").
+        #(3 * BIT_NS);
+        expect_and_send(8'hC3, BIT_NS);
+        #(3 * BIT_NS);
+
+        // 3b. long "break": line held low for 25 bit-times (cable unplugged / sender crashed). Nothing may be reported,
+        //     even though the receiver keeps seeing a low line; and it must recover when the line returns high.
+        Rx = 1'b0;  #(25 * BIT_NS);  Rx = 1'b1;  #(4 * BIT_NS);
+        expect_and_send(8'h5C, BIT_NS);
+        #(3 * BIT_NS);
+
+        // 4. noise blips shorter than half a bit: must be ignored
+        Rx = 1'b0;  #(0.3 * BIT_NS);  Rx = 1'b1;  #(3 * BIT_NS);
+        Rx = 1'b0;  #(0.1 * BIT_NS);  Rx = 1'b1;  #(3 * BIT_NS);
+        expect_and_send(8'h96, BIT_NS);                   // Still receives normally afterwards.
+        #(3 * BIT_NS);
+
+        // 5. sender clock off by -3 %, +3 %, -2 %, +2 %
+        for (int i = 0; i < 6; i++) begin
+            expect_and_send(8'(8'hE0 + i), BIT_NS * 1.03);  #(2 * BIT_NS);
+            expect_and_send(8'(8'h1E - i), BIT_NS * 0.97);  #(2 * BIT_NS);
+            expect_and_send(8'(8'h5A + i), BIT_NS * 1.02);  #(2 * BIT_NS);
+            expect_and_send(8'(8'hA5 - i), BIT_NS * 0.98);  #(2 * BIT_NS);
         end
 
-        if (errors == 0) $display("PASS: tb_uart_rx");
-        else             $display("FAIL: tb_uart_rx (%0d errors)", errors);
+        // 6. 100 random bytes at random start moments
+        for (int i = 0; i < 100; i++) begin
+            lfsr = {lfsr[14:0], lfsr[15] ^ lfsr[13] ^ lfsr[12] ^ lfsr[10]};
+            expect_and_send(lfsr[7:0], BIT_NS);
+            #(BIT_NS + (lfsr[15:8] * 0.37));              // Gap of 1 bit + 0..94 ns: shifts the next start against our clock each time.
+        end
+        #(5 * BIT_NS);
+
+        // ---- verdict ----
+        mismatches = 0;
+        for (int i = 0; i < exp_n && i < rx_n; i++) begin
+            if (exp_log[i] !== rx_log[i]) begin
+                mismatches++;
+                if (mismatches <= 5) $error("byte %0d: sent %02h, received %02h", i, exp_log[i], rx_log[i]);
+            end
+        end
+        if (rx_n != exp_n) $error("received %0d bytes, expected %0d", rx_n, exp_n);
+
+        if (mismatches == 0 && rx_n == exp_n && wide_pulses == 0)
+            $display("PASS: uart_rx received all %0d bytes correctly, ignored the bad stop bits and the noise (CLK=%0d Hz, BAUD=%0d)", exp_n, CLK_HZ, BAUD);
+        else
+            $display("FAIL: sent %0d bytes, received %0d, %0d wrong, %0d wide Valid pulses (CLK=%0d Hz, BAUD=%0d)", exp_n, rx_n, mismatches, wide_pulses, CLK_HZ, BAUD);
         $finish;
     end
+
 endmodule

@@ -9,7 +9,7 @@ cd "$(dirname "$0")" || exit 1
 NEXTPNR="${NEXTPNR:-nextpnr-himbaechel}"
 mkdir -p build
 set -e
-yosys -q -l build/yosys.log -p "read_verilog -sv src/traffic_top.sv src/uart_rx.sv src/traffic_fsm.sv; synth_gowin -top traffic_top -json build/top.json"
+yosys -q -l build/yosys.log -p "read_verilog -sv src/traffic_top.sv src/uart_rx.sv src/traffic_fsm.sv src/watchdog.sv src/traffic_top_nano20k.sv; synth_gowin -top traffic_top_nano20k -json build/top.json"
 "$NEXTPNR" --json build/top.json --write build/pnr.json --device GW2AR-LV18QN88C8/I7 \
     --vopt family=GW2A-18C --vopt cst=constraints/tang_nano_20k.cst --freq 27 > build/pnr.log 2>&1
 grep -E "Device utilisation|IOB:|LUT4:|DFF:|Max frequency" build/pnr.log

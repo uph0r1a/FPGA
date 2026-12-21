@@ -1,69 +1,45 @@
-# Camera-Controlled Traffic Light on an FPGA (simple version)
+# Tang Nano 20K traffic lights — Python version
 
-A laptop camera watches two areas. Python + OpenCV decides whether each one is busy and sends one byte over
-USB serial. The **FPGA** (Sipeed Tang Nano 20K) alone runs the lights: a busy road gets a longer green.
-The six onboard LEDs are the six lamps. No board? A **virtual board** runs the same design on your computer.
+## Run the dashboard
 
-```
-Camera -> sender.py (OpenCV: is the left / right half moving?) -> 1 byte -> uart_rx -> traffic_fsm -> 6 LEDs
-```
+From this directory on Linux (or WSL), install Python 3.9+, Verilator 5, g++ and make. On Debian 12: `sudo apt install python3 verilator g++ make iverilog`.
 
-![virtual board](docs/img/virtual_board.png)
-
-## The idea in 5 lines
-
-- Picture split in two: **left half = North-South (NS)**, **right half = East-West (EW)**.
-- A half is **busy** when, over the last half second, more than 1 % of its pixels were moving.
-- The byte sent every 0.5 s: **bit 1 = NS busy, bit 0 = EW busy** (0, 1, 2 or 3). Example: NS busy only = `0x02`.
-- The light cycles `all red 1 s -> NS green -> NS yellow 2 s -> all red 1 s -> EW green -> EW yellow 2 s`.
-- Green is **4 s**, or **8 s if that road was busy when its green started**. Python only sends data; the FPGA decides.
-
-## Reading order (about 2 hours)
-
-| # | File | Lines | What to understand |
-|---|---|---|---|
-| 1 | `camera/sender.py` | 174 | read one function at a time: split the picture in two, measure movement, average, pack one byte |
-| 2 | `src/traffic_fsm.sv` | 138 | the state machine: 6 states, `state_after()`, `ticks_to_stay_in()`, lamps depend only on the state |
-| 3 | `src/uart_rx.sv` | 107 | how a serial byte is read: count clock ticks, read each bit in its middle |
-| 4 | `src/traffic_top.sv` | 71 | wiring, remembering the busy bits, flipping the signals for the active-low LEDs |
-| 5 | `tb/*.sv` | 361 | the three self-checking tests |
-| 6 | `virtual_board/` | 3 files | `harness.cpp` = the simulated chip, `virtual_board.py` = serial port + web server, `web/index.html` = the picture |
-
-Most of those lines are comments that explain the code, and the code uses only plain `if` / `else` and small functions.
-
-## Demo without a board (3 steps)
-
-```bash
-pip install -r camera/requirements.txt
-python virtual_board/virtual_board.py                  # first run builds the simulation (needs verilator 5, g++, make); then open http://localhost:8080
-python camera/sender.py --port socket://localhost:7777 # in a second terminal: laptop camera -> virtual board. Press q in the window to quit
+```sh
+python3 virtual_board/virtual_board.py
 ```
 
-No camera? `python camera/make_test_video.py` then `python camera/sender.py --video test.avi --port socket://localhost:7777`
-(a box moves on the left, then the right, then nothing). Or click the buttons on the web page.
-Just want to see what the camera sees: `python camera/sender.py --dry-run`. If the road never becomes busy (or always is), change `BUSY_THRESHOLD` in `sender.py`.
+The first launch compiles the simulated chip. Open **http://localhost:8080**. No board, camera, Node.js or Python packages are needed for the web controls.
 
-The virtual board compiles the real `src/*.sv` with Verilator and feeds it real serial frames. It runs the clock 100 times slower than 27 MHz
-(a normal computer cannot do 27 MHz in real time); the design divides by its clock, so every time in seconds is the same as on the board.
+1. Select North–South level 3 and East–West level 0. Click **Start sending**. The page sends `0x0C` every half second.
+2. The next NS green lasts 10 seconds and the next EW green lasts 4 seconds. A change of level never shortens an active green.
+3. Try the pedestrian button, night flashing or an emergency vehicle. These buttons also start the sender. Emergency priority still respects yellow and all-red transitions.
+4. Click **Stop sending**. After three seconds without a valid byte the watchdog returns both roads to level 1 (6-second greens) and clears the incoming mode flags.
 
-## Tests
+## Optional keyboard, video or camera input
 
-```bash
-./run_tests.sh      # 3 testbenches (light, serial receiver, whole chip), lint, latch check; needs iverilog
+Stop the dashboard sender first so two sources do not compete. Leave the virtual board running and open another terminal here.
+
+```sh
+python3 -m pip install -r camera/requirements.txt
+python3 camera/sender.py --fake --port socket://localhost:7777
 ```
 
-Each testbench prints PASS or FAIL. They were checked by breaking the design on purpose (wrong green length, swapped roads, short yellow,
-no stop-bit check, sampling a bit at its edge): every one was caught.
+Type `3 1`, `ped`, `night on`, `night off`, `em ns`, `em ew`, `em off` or `q`. `--fake --dry-run` needs only Python.
 
-## On the real board (not tried yet)
+For the webcam, omit `--fake`. For a sample video, run `python3 camera/make_test_video.py` then `python3 camera/sender.py --video test.avi --port socket://localhost:7777`. In the video window use **p** for pedestrians, **n** for night, **1/2/0** for emergency NS/EW/off, **q** to quit. `--no-window` works without a display. Replace `--port ...` with `--dry-run` to print the bytes instead.
 
-Device **GW2AR-18C, GW2AR-LV18QN88C8/I7**. Gowin EDA: add `src/traffic_top.sv`, `uart_rx.sv`, `traffic_fsm.sv`, top module `traffic_top`, constraints
-`constraints/tang_nano_20k.cst` (clock pin 4, LEDs 15 to 20 active-low, UART RX pin 70, from Sipeed's examples). Or `./build_oss.sh`
-(Yosys + nextpnr + Apicula) and `openFPGALoader -b tangnano20k build/traffic_top_nano20k.fs`. Then
-`python camera/sender.py --list-ports` and `--port <port>`. Details and what could go wrong: ROADMAP.md, item 1.
+## Follow one byte through the code
 
-## What was left out, and what comes next
+- `camera/sender.py` measures movement on the left (NS) and right (EW). The default thresholds are 1%, 4%, 10%. Each threshold reached adds one level. Change them with `--thresholds 0.01 0.04 0.10`.
+- Bits 3–2 hold NS, bits 1–0 hold EW. Add `0x10` for pedestrian, `0x20` for night, `0x80` for emergency NS or `0xC0` for emergency EW. Bit 6 without bit 7 is invalid.
+- `virtual_board/virtual_board.py` serves the website and passes bytes from TCP port 7777 or `/send` to `harness.cpp`. This small Verilator bridge simulates the UART wire at a scaled clock. Durations in seconds stay the same.
+- `src/uart_rx.sv` reads the byte. `watchdog.sv` checks it and detects silence. `traffic_fsm.sv` controls the lamps. `traffic_top.sv` wires them together.
+- `virtual_board/board.py` translates the chip's output into `/state` and `/events?since=0`. `virtual_board/web/index.html` displays it. The Python server does not decide which road gets green.
 
-**See [`ROADMAP.md`](ROADMAP.md).** Levels 0 to 3, the watchdog, tuning tools, the large test suite, the richer virtual board, and ideas such as vehicle counting.
+## Test and build
 
-Open source, GPL-3.0.
+`bash run_tests.sh` runs five Icarus testbenches plus optional Verilator lint and Yosys latch checks. `bash build_oss.sh` requires Yosys, nextpnr-himbaechel and Apicula. For Gowin, add all five files in `src/`, use `traffic_top_nano20k` as top and `constraints/tang_nano_20k.cst`. The six LEDs are active-low. WALK has no assigned physical pin; the pedestrian phase still holds both roads red. Use `python3 -m serial.tools.list_ports` to find a USB port, then `python3 camera/sender.py --port /dev/ttyUSB1` (replace with your port).
+
+This is the simplified Python dashboard and sender, not a port of the C++ calibration utilities, automatic night detection or platform-specific tools.
+
+GPL-3.0.

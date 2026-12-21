@@ -1,134 +1,166 @@
-`timescale 1ns / 1ps
+`timescale 1ns / 1ps  // Simulation time units: "#5" means 5 ns.
 
 // =====================================================================================
-// TEST 1: the traffic light on its own.
+// Self-checking testbench for traffic_fsm (Phase 2), plain sequence only (the three special modes are
+// switched off here; they have their own testbench, tb_traffic_modes.sv). Simulation only.
 //
-// We build 4 traffic lights side by side, one for each combination of busy inputs:
-//     NS not busy / EW not busy,  NS busy / EW not busy,  NS not busy / EW busy,  both busy.
-// Each one has a "light_checker" watching its lamps. The checker verifies, for more than
-// two full rounds: (1) the lamps appear in the right order, (2) each one stays on for the
-// right number of seconds, (3) the two roads are never green at the same time.
+// It builds 17 copies ("scenarios") of the module, all running at the same time:
+//   - MODE 0..15 : the levels are held constant, one copy for every (NS level, EW level) pair.
+//                  This covers "NS busy", "EW busy", "both busy", "both idle" and everything between.
+//   - MODE 16    : the levels change all the time, including in the middle of greens. This proves
+//                  a green is not cut short or stretched when the level moves while it is lit.
 //
-// To be fast, the test uses Clock_Frequency = 100, so "1 second" is only 100 clock ticks.
+// Every scenario does TWO independent kinds of checking on every clock tick:
+//   1. SEQUENCE/TIMING: compare all 6 lamps against a timeline written by a separate model
+//      (it works out start and length of every state from the spec, not from the module's code).
+//   2. SAFETY RULES that must always hold, whatever the levels do:
+//        - the two roads are never both non-red (so never two greens, or green + yellow, at once)
+//        - each road shows exactly one lamp at a time
 // =====================================================================================
-module light_checker #(
-    parameter bit NS_Busy_Value = 0,
-    parameter bit EW_Busy_Value = 0
+
+// ---- One scenario: one module copy + the level stimulus + its model + its checker ----
+module scenario #(
+    parameter int unsigned MODE   = 0,                    // 0..15: constant levels, NS = MODE[3:2], EW = MODE[1:0]. 16: changing levels.
+    parameter int unsigned F      = 100,                  // Ticks that count as "1 second".
+    parameter int unsigned NTICKS = 1000                  // How many ticks to check.
 ) (
-    input  logic Clock,
-    output logic Finished,         // becomes 1 when enough has been checked
-    output int   Error_Count       // number of mistakes found
+    input  logic        Clock,
+    output logic [31:0] seq_errors,
+    output logic [31:0] safety_errors
 );
 
-    localparam int Ticks_Per_Second = 100;
+    localparam int unsigned BASE = 4, STEP = 2, Y_SEC = 2, R_SEC = 1;   // The spec numbers, written out here on purpose (not taken from the module).
 
-    logic ns_red, ns_yellow, ns_green, ew_red, ew_yellow, ew_green;
+    logic [1:0] NS_Level, EW_Level;
+    logic NS_R, NS_Y, NS_G, EW_R, EW_Y, EW_G, Walk;
 
-    traffic_fsm #(.Clock_Frequency(Ticks_Per_Second)) light_under_test (
-        .Clock(Clock),
-        .NS_Is_Busy(NS_Busy_Value), .EW_Is_Busy(EW_Busy_Value),
-        .NS_R(ns_red), .NS_Y(ns_yellow), .NS_G(ns_green),
-        .EW_R(ew_red), .EW_Y(ew_yellow), .EW_G(ew_green)
+    traffic_fsm #(
+        .Clock_Frequency(F),
+        .Base_Green_Sec(BASE), .Green_Step_Sec(STEP), .Yellow_Sec(Y_SEC), .All_Red_Sec(R_SEC)
+    ) uut (
+        .Clock(Clock), .NS_Level(NS_Level), .EW_Level(EW_Level),
+        .Night(1'b0), .Ped_Request(1'b0), .Emergency(1'b0), .Emergency_EW(1'b0),   // Special modes off: this file checks the plain sequence. tb_traffic_modes.sv covers the modes.
+        .NS_R(NS_R), .NS_Y(NS_Y), .NS_G(NS_G),
+        .EW_R(EW_R), .EW_Y(EW_Y), .EW_G(EW_G), .Walk(Walk)
     );
 
-    // The lamps as one 6-bit number: {NS red, NS yellow, NS green, EW red, EW yellow, EW green}.
-    logic [5:0] lamps_now;
-    assign lamps_now = {ns_red, ns_yellow, ns_green, ew_red, ew_yellow, ew_green};
-
-    // The 6 steps of a round, after the first all-red. Step numbers 0 to 5.
-    function logic [5:0] expected_lamps(input int step);
-        if      (step == 0) expected_lamps = 6'b001_100;   // NS green,  EW red
-        else if (step == 1) expected_lamps = 6'b010_100;   // NS yellow, EW red
-        else if (step == 2) expected_lamps = 6'b100_100;   // all red
-        else if (step == 3) expected_lamps = 6'b100_001;   // NS red,    EW green
-        else if (step == 4) expected_lamps = 6'b100_010;   // NS red,    EW yellow
-        else                expected_lamps = 6'b100_100;   // all red
+    // ---- Level stimulus: a pure function of the tick number n ----
+    function automatic logic [1:0] ns_at(input int unsigned n);
+        if (MODE < 16) ns_at = 2'(MODE >> 2);
+        else           ns_at = 2'((n / 13 + n / 41) % 4);  // Changes every few ticks, so it moves inside every green.
+    endfunction
+    function automatic logic [1:0] ew_at(input int unsigned n);
+        if (MODE < 16) ew_at = 2'(MODE & 3);
+        else           ew_at = 2'((n / 29 + n / 7 + 1) % 4);
     endfunction
 
-    function int expected_seconds(input int step);
-        if (step == 0) begin
-            if (NS_Busy_Value) expected_seconds = 8;
-            else               expected_seconds = 4;
-        end
-        else if (step == 3) begin
-            if (EW_Busy_Value) expected_seconds = 8;
-            else               expected_seconds = 4;
-        end
-        else if (step == 1 || step == 4) expected_seconds = 2;   // yellow
-        else                             expected_seconds = 1;   // all red
-    endfunction
+    int unsigned n = 0;                                   // Rising edges seen so far.
+    always @(posedge Clock) n <= n + 1;
 
-    logic [5:0] lamps_in_previous_tick = 6'b100_100;   // the light starts all red
-    int ticks_this_step      = 0;      // how many ticks the current lamps have been on
-    int steps_seen           = 0;      // how many different lamp patterns we have seen (the first one is the start-up all-red)
-    int step_to_check        = 0;      // 0 to 5
+    initial begin NS_Level = ns_at(0); EW_Level = ew_at(0); end
+    always @(negedge Clock) begin                         // Change inputs half a tick away from the rising edge, like a well-behaved synchronous source.
+        NS_Level <= ns_at(n);
+        EW_Level <= ew_at(n);
+    end
+    // So the edge number e samples the levels ns_at(e-1) / ew_at(e-1).
 
-    initial begin
-        Finished    = 0;
-        Error_Count = 0;
+    // ---- Model: lay out the whole timeline up front, state by state ----
+    logic [5:0] exp_lamps [0:NTICKS+8*F*(BASE+3*STEP)];   // exp_lamps[p] = lamps {NS_R,NS_Y,NS_G,EW_R,EW_Y,EW_G} after p rising edges. Sized with slack.
+
+    initial begin : build_model
+        int unsigned p, len, k, lvl;
+        bit ns_turn;
+        // Power-up: everything red for R_SEC seconds, then NS goes first.
+        p = 0;
+        for (k = 0; k < R_SEC * F; k++) begin exp_lamps[p] = 6'b100_100; p++; end
+        ns_turn = 1'b1;
+        while (p < NTICKS + 1) begin
+            // Green. The state is entered at edge p, which sampled the level at tick p-1.
+            lvl = ns_turn ? int'(ns_at(p - 1)) : int'(ew_at(p - 1));
+            len = (BASE + STEP * lvl) * F;
+            for (k = 0; k < len; k++) begin exp_lamps[p] = ns_turn ? 6'b001_100 : 6'b100_001; p++; end
+            // Yellow of the same road.
+            for (k = 0; k < Y_SEC * F; k++) begin exp_lamps[p] = ns_turn ? 6'b010_100 : 6'b100_010; p++; end
+            // Everything red before the other road.
+            for (k = 0; k < R_SEC * F; k++) begin exp_lamps[p] = 6'b100_100; p++; end
+            ns_turn = ~ns_turn;
+        end
     end
 
-    always @(posedge Clock) begin
-        if ($time > 0) begin
+    // ---- Checker ----
+    logic [5:0] got;
+    initial begin seq_errors = 0; safety_errors = 0; end
 
-            // Safety rule, checked on every single tick: never two greens.
-            if (ns_green == 1 && ew_green == 1) begin
-                Error_Count = Error_Count + 1;
-                $display("FAIL: both roads green at the same time");
+    always @(negedge Clock) begin                         // Half a tick after the module updated, so the outputs have settled.
+        if ($time > 0 && n <= NTICKS) begin               // $time > 0 skips the fake falling edge at time 0 (clock goes x -> 0 before anything has settled).
+            got = {NS_R, NS_Y, NS_G, EW_R, EW_Y, EW_G};
+
+            // 1. sequence and timing
+            if (got !== exp_lamps[n]) begin               // "!==" also flags unknown (x) values.
+                seq_errors++;
+                if (seq_errors <= 5) $error("[mode %0d] tick %0d: lamps NS=%b%b%b EW=%b%b%b, expected %b_%b",
+                                            MODE, n, NS_R, NS_Y, NS_G, EW_R, EW_Y, EW_G, exp_lamps[n][5:3], exp_lamps[n][2:0]);
             end
 
-            if (lamps_now == lamps_in_previous_tick) begin
-                // Same lamps as the last tick: keep counting how long they stay on.
-                ticks_this_step = ticks_this_step + 1;
+            // 2. safety rules, checked separately from the table above
+            if (!(NS_R === 1'b1 || EW_R === 1'b1)) begin  // At least one road must be red at all times.
+                safety_errors++;
+                if (safety_errors <= 5) $error("[mode %0d] tick %0d: CONFLICT, neither road is red", MODE, n);
             end
-            else begin
-                // The lamps just changed: check the step that has just ended.
-                if (steps_seen > 0) begin
-                    if (lamps_in_previous_tick !== expected_lamps(step_to_check)
-                        || ticks_this_step != expected_seconds(step_to_check) * Ticks_Per_Second) begin
-                        Error_Count = Error_Count + 1;
-                        $display("FAIL: step %0d (NS busy=%0d, EW busy=%0d): lamps %b on for %0d ticks, expected %b for %0d ticks",
-                                 step_to_check, NS_Busy_Value, EW_Busy_Value, lamps_in_previous_tick, ticks_this_step,
-                                 expected_lamps(step_to_check), expected_seconds(step_to_check) * Ticks_Per_Second);
-                    end
-                    step_to_check = step_to_check + 1;
-                    if (step_to_check == 6) step_to_check = 0;
-                end
-                steps_seen              = steps_seen + 1;
-                lamps_in_previous_tick  = lamps_now;
-                ticks_this_step         = 1;
-                if (steps_seen > 14) Finished = 1;
+            if (Walk !== 1'b0) begin                      // No pedestrian press, so no walk phase, ever.
+                safety_errors++;
+                if (safety_errors <= 5) $error("[mode %0d] tick %0d: Walk lit without a request", MODE, n);
+            end
+            if ((NS_R + NS_Y + NS_G) != 1 || (EW_R + EW_Y + EW_G) != 1) begin  // Exactly one lamp per road.
+                safety_errors++;
+                if (safety_errors <= 5) $error("[mode %0d] tick %0d: a road does not show exactly one lamp", MODE, n);
             end
         end
     end
+
 endmodule
 
 
 module tb_traffic_fsm;
 
-    logic Clock = 0;
-    always #5 Clock = ~Clock;       // a clock that toggles every 5 ns
+    parameter int unsigned TB_FREQ = 100;                 // Ticks that count as "1 second" (27 million would be far too slow to simulate). Override with -P.
 
-    logic [3:0] finished;
-    int errors_ns_idle_ew_idle, errors_ns_busy_ew_idle, errors_ns_idle_ew_busy, errors_both_busy;
+    localparam int unsigned NSCEN  = 17;                  // 16 constant-level pairs + 1 changing-level scenario.
+    // Longest possible round = 2 * (1 + 10 + 2) s = 26 s. Run 4 of them so even the slowest pair repeats 4 times.
+    localparam int unsigned NTICKS = 4 * 26 * TB_FREQ;
 
-    light_checker #(0, 0) checker_neither_busy (Clock, finished[0], errors_ns_idle_ew_idle);
-    light_checker #(1, 0) checker_ns_busy      (Clock, finished[1], errors_ns_busy_ew_idle);
-    light_checker #(0, 1) checker_ew_busy      (Clock, finished[2], errors_ns_idle_ew_busy);
-    light_checker #(1, 1) checker_both_busy    (Clock, finished[3], errors_both_busy);
+    logic Clock;
+    initial Clock = 1'b0;                                 // 100 MHz clock: low at time 0...
+    always #5 Clock = ~Clock;                             // ...flip every 5 ns -> 10 ns period.
 
-    initial begin
-        wait (finished == 4'b1111);      // wait until all four checkers are done
-        if (errors_ns_idle_ew_idle + errors_ns_busy_ew_idle + errors_ns_idle_ew_busy + errors_both_busy == 0)
-            $display("PASS: tb_traffic_fsm");
+    logic [NSCEN-1:0][31:0] seq_err;                      // One 32-bit error count per scenario (packed, because Icarus cannot drive an unpacked array from module outputs).
+    logic [NSCEN-1:0][31:0] saf_err;
+
+    for (genvar m = 0; m < NSCEN; m++) begin : scen      // Builds NSCEN copies of "scenario" at compile time.
+        scenario #(.MODE(m), .F(TB_FREQ), .NTICKS(NTICKS)) s (
+            .Clock(Clock), .seq_errors(seq_err[m]), .safety_errors(saf_err[m])
+        );
+    end
+
+    initial begin                                         // The "main()" of the test: sets how long we run.
+        int unsigned total_seq, total_saf;
+        $dumpfile("sim/traffic_fsm.vcd");                 // Waveform file for GTKWave (scenario 0 and the shared clock are the easiest to read).
+        $dumpvars(0, tb_traffic_fsm.Clock, tb_traffic_fsm.scen[5].s);   // Mode 5 = NS level 1, EW level 1. Dumping all 17 would make a huge file.
+
+        #(10 * (NTICKS + 2));
+
+        total_seq = 0; total_saf = 0;
+        for (int m = 0; m < NSCEN; m++) begin
+            total_seq += seq_err[m];
+            total_saf += saf_err[m];
+            if (seq_err[m] != 0 || saf_err[m] != 0)
+                $display("  scenario %0d: %0d sequence errors, %0d safety errors", m, seq_err[m], saf_err[m]);
+        end
+        if (total_seq == 0 && total_saf == 0)
+            $display("PASS: traffic_fsm correct in all %0d scenarios over %0d ticks each (TB_FREQ=%0d)", NSCEN, NTICKS, TB_FREQ);
         else
-            $display("FAIL: tb_traffic_fsm");
+            $display("FAIL: %0d sequence errors, %0d safety errors (TB_FREQ=%0d)", total_seq, total_saf, TB_FREQ);
         $finish;
     end
 
-    initial begin                        // safety net: stop if something hangs
-        #100_000_000;
-        $display("FAIL: tb_traffic_fsm timeout");
-        $finish;
-    end
 endmodule

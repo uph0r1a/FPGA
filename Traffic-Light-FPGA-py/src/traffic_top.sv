@@ -1,71 +1,63 @@
-`timescale 1ns / 1ps
+`timescale 1ns / 1ps  // Simulation-only directive.
 
 // =====================================================================================
-// TOP LEVEL: the module that goes on the board. It only connects the other two modules.
+// Top level, PHASE 3: the module that goes on the board. It only wires the pieces together:
 //
-//   Uart_Rx pin --> uart_rx --> remember the busy bits --> traffic_fsm --> 6 LED pins
+//   Uart_Rx pin --> uart_rx --> watchdog --> traffic_fsm --> 6 lamp pins + Walk pin
+//                    (bytes)   (levels and    (the light)
+//                               mode flags, or
+//                               fallback 1)
 //
-// What the PC sends: ONE byte, every half second.
-//     bit 1 of the byte = 1 means "North-South is busy"
-//     bit 0 of the byte = 1 means "East-West is busy"
-//     (so the byte is 0, 1, 2 or 3)
-//
-// The pin names (Clock, Uart_Rx, NS_R ... EW_G) must match constraints/tang_nano_20k.cst.
+//   The 6 outputs drive the Tang Nano 20K's six onboard LEDs. Those LEDs are ACTIVE-LOW (a 0 on the
+//   pin lights the LED; confirmed from Sipeed's flow_led example, which drives them with ~value).
+//   That is what Lamps_Active_Low = 1 does: it flips every output on the way out, so the rest of the
+//   design can think "1 = lamp lit". Pins: constraints/tang_nano_20k.cst.
 // =====================================================================================
 module traffic_top #(
-    parameter int unsigned Clock_Frequency = 27_000_000,   // the board clock: 27 million ticks per second
-    parameter int unsigned Baud_Rate       = 115_200       // must match the PC program
+    parameter int unsigned Clock_Frequency = 27_000_000,  // Board clock, ticks per second.
+    parameter int unsigned Baud_Rate       = 115_200,     // Must match camera/sender.py.
+    parameter int unsigned Watchdog_Sec    = 3,           // Seconds of silence before falling back to level 1.
+    parameter bit          Lamps_Active_Low = 1'b1        // 1 = a 0 on the pin lights the LED.
 ) (
     input  logic Clock,
-    input  logic Uart_Rx,                    // wire from the PC (through the board's USB cable)
-    output logic NS_R, NS_Y, NS_G,           // North-South LEDs
-    output logic EW_R, EW_Y, EW_G            // East-West LEDs
+    input  logic Uart_Rx,                                 // Serial line from the PC (through the board's USB port).
+    output logic NS_R, NS_Y, NS_G,                        // North-South lamps (pins).
+    output logic EW_R, EW_Y, EW_G,                        // East-West lamps (pins).
+    output logic Walk                                     // Pedestrian "walk" signal, ACTIVE-HIGH (1 = walk): for an external LED. Both roads are red while it is 1. Pin not assigned yet (see constraints file).
 );
 
-    // ---- Signals (wires and memory) inside this module ----
+    /********** WIRES BETWEEN THE PIECES **********/
+    logic [7:0] rx_data;                                  // Byte from the receiver.
+    logic       rx_valid;                                 // Pulse: "rx_data is new".
+    logic [1:0] ns_level, ew_level;                       // Levels handed to the light.
     /* verilator lint_off UNUSEDSIGNAL */
-    logic [7:0] received_byte;               // only the lowest 2 bits are used; the checker is told that is on purpose
+    logic       camera_lost;                              // 1 while on fallback timing. Not wired to any pin yet (all 6 LEDs show lamps), so the linter is told this is intentional.
     /* verilator lint_on UNUSEDSIGNAL */
-    logic       received_byte_is_new;        // 1 for one tick each time a byte arrives
 
-    logic ns_is_busy = 0;                    // remembered from the last byte (starts as "not busy")
-    logic ew_is_busy = 0;
+    logic       night, ped_request, emergency, emergency_ew;   // Special-mode flags from the watchdog (all 0 while the camera is lost).
 
-    logic ns_red_on, ns_yellow_on, ns_green_on;   // what the light wants: 1 = lamp should be lit
-    logic ew_red_on, ew_yellow_on, ew_green_on;
+    logic ns_r, ns_y, ns_g, ew_r, ew_y, ew_g;             // Lamps as "1 = lit", before the polarity fix.
 
-    // ---- Part 1: the serial receiver ----
-    uart_rx #(.Clock_Frequency(Clock_Frequency), .Baud_Rate(Baud_Rate)) serial_receiver (
-        .Clock(Clock),
-        .Serial_Line(Uart_Rx),
-        .Received_Byte(received_byte),
-        .Received_Byte_Is_New(received_byte_is_new)
+    /********** THE PIECES **********/
+    uart_rx #(.Clock_Frequency(Clock_Frequency), .Baud_Rate(Baud_Rate)) u_rx (
+        .Clock(Clock), .Rx(Uart_Rx), .Data(rx_data), .Valid(rx_valid)
     );
 
-    // ---- Part 2: remember the busy bits from the newest byte ----
-    always_ff @(posedge Clock) begin
-        if (received_byte_is_new) begin
-            ns_is_busy <= received_byte[1];
-            ew_is_busy <= received_byte[0];
-        end
-    end
-
-    // ---- Part 3: the traffic light ----
-    traffic_fsm #(.Clock_Frequency(Clock_Frequency)) traffic_light (
-        .Clock(Clock),
-        .NS_Is_Busy(ns_is_busy),
-        .EW_Is_Busy(ew_is_busy),
-        .NS_R(ns_red_on), .NS_Y(ns_yellow_on), .NS_G(ns_green_on),
-        .EW_R(ew_red_on), .EW_Y(ew_yellow_on), .EW_G(ew_green_on)
+    watchdog #(.Clock_Frequency(Clock_Frequency), .Timeout_Sec(Watchdog_Sec), .Fallback_Level(2'd1)) u_wd (
+        .Clock(Clock), .Rx_Data(rx_data), .Rx_Valid(rx_valid),
+        .NS_Level(ns_level), .EW_Level(ew_level), .Camera_Lost(camera_lost),
+        .Night(night), .Ped_Request(ped_request), .Emergency(emergency), .Emergency_EW(emergency_ew)
     );
 
-    // ---- Part 4: the LEDs on the Tang Nano 20K light up when the pin is 0 ("active-low"),
-    // so every lamp signal is flipped (~ means NOT) on its way to the pin.
-    assign NS_R = ~ns_red_on;
-    assign NS_Y = ~ns_yellow_on;
-    assign NS_G = ~ns_green_on;
-    assign EW_R = ~ew_red_on;
-    assign EW_Y = ~ew_yellow_on;
-    assign EW_G = ~ew_green_on;
+    traffic_fsm #(.Clock_Frequency(Clock_Frequency)) u_fsm (
+        .Clock(Clock), .NS_Level(ns_level), .EW_Level(ew_level),
+        .Night(night), .Ped_Request(ped_request), .Emergency(emergency), .Emergency_EW(emergency_ew),
+        .NS_R(ns_r), .NS_Y(ns_y), .NS_G(ns_g),
+        .EW_R(ew_r), .EW_Y(ew_y), .EW_G(ew_g), .Walk(Walk)
+    );
+
+    /********** OUTPUT POLARITY **********/
+    // XOR with 1 flips a bit, XOR with 0 leaves it alone: one line handles both LED types.
+    assign {NS_R, NS_Y, NS_G, EW_R, EW_Y, EW_G} = {ns_r, ns_y, ns_g, ew_r, ew_y, ew_g} ^ {6{Lamps_Active_Low}};
 
 endmodule

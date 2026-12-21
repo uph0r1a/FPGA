@@ -21,10 +21,13 @@ Needs: verilator (version 5), g++ and make, to build the simulation once.
 import http.server
 import json
 import os
-import socket
+import socketserver
+from urllib.parse import urlsplit, parse_qsl
+from board import Board
 import subprocess
 import sys
 import threading
+import time
 
 FOLDER_OF_THIS_FILE = os.path.dirname(os.path.abspath(__file__))
 PROJECT_FOLDER = os.path.dirname(FOLDER_OF_THIS_FILE)
@@ -37,22 +40,14 @@ SERIAL_PORT_NUMBER = 7777          # the camera program connects to socket://loc
 CHIP_SOURCE_FILES = [
     os.path.join(PROJECT_FOLDER, "src", "traffic_top.sv"),
     os.path.join(PROJECT_FOLDER, "src", "uart_rx.sv"),
+    os.path.join(PROJECT_FOLDER, "src", "watchdog.sv"),
     os.path.join(PROJECT_FOLDER, "src", "traffic_fsm.sv"),
 ]
 
-# What the web page asks for and shows. The simulation updates it; the web server reads it.
-board_state = {
-    "pins": 0x3F,            # the 6 LED pins, one bit each (0 = lamp lit). Bit 5 = NS_R ... bit 0 = EW_G
-    "bytes_received": [],    # the last 10 bytes the chip received
-    "too_slow": False,       # True if this computer cannot keep up with real time
-}
-
-simulation = None            # the running simulation program (set in main)
+board = Board()
+lock = threading.Lock()  # Only one thread updates the board at a time.
 
 
-# ---------------------------------------------------------------------------------
-# Part 1: build and start the simulated chip
-# ---------------------------------------------------------------------------------
 def build_the_simulation():
     """Turns the SystemVerilog + harness.cpp into one program. Skipped if it is already built and up to date."""
     build_folder = os.path.join(FOLDER_OF_THIS_FILE, "build")
@@ -79,104 +74,99 @@ def build_the_simulation():
     return program_path
 
 
-def send_bytes_to_the_chip(bytes_to_send):
-    """Gives bytes to the simulated chip. It sends them into its Uart_Rx pin as real serial signals."""
-    simulation.stdin.write(bytes_to_send)
-    simulation.stdin.flush()
+def read_chip():
+    for line in simulation.stdout:
+        with lock:
+            board.read(line.decode())
 
 
-# ---------------------------------------------------------------------------------
-# Part 2: read what the simulated chip reports
-# ---------------------------------------------------------------------------------
-def keep_reading_from_the_chip():
-    """Runs in its own thread. The chip prints lines like:
-         'P <time> <pins>'   the six LED pins changed
-         'R <time> <byte>'   the chip received a byte
-         'W'                 this computer is too slow"""
-    for line_as_bytes in iter(simulation.stdout.readline, b""):
-        words = line_as_bytes.decode().split()
-        if len(words) == 0:
-            continue
-        if words[0] == "P":
-            board_state["pins"] = int(words[2], 16)
-        elif words[0] == "R":
-            received_byte = int(words[2], 16)
-            board_state["bytes_received"] = (board_state["bytes_received"] + [received_byte])[-10:]
-        elif words[0] == "W":
-            board_state["too_slow"] = True
-
-
-# ---------------------------------------------------------------------------------
-# Part 3: the fake serial port (the camera program connects here)
-# ---------------------------------------------------------------------------------
-def pass_bytes_from_one_client(client_connection):
-    """Every byte the camera program sends is handed to the chip."""
+def repeat_web_byte():
     while True:
-        data = client_connection.recv(64)
-        if len(data) == 0:
-            return                                  # the camera program disconnected
-        send_bytes_to_the_chip(data)
+        with lock:
+            if board.web['on']:
+                simulation.stdin.write(bytes([board.web_byte()]))
+        time.sleep(0.5)
 
 
-def keep_accepting_serial_clients():
-    """Runs in its own thread. Waits for the camera program to connect."""
-    listener = socket.socket()
-    listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-    listener.bind(("localhost", SERIAL_PORT_NUMBER))
-    listener.listen()
-    while True:
-        client_connection, _ = listener.accept()
-        threading.Thread(target=pass_bytes_from_one_client, args=(client_connection,), daemon=True).start()
+class Camera(socketserver.BaseRequestHandler):
+    """Forward raw serial bytes from camera/sender.py to the chip."""
+    def handle(self):
+        with lock:
+            board.clients += 1
+        try:
+            while data := self.request.recv(64):
+                simulation.stdin.write(data)
+        finally:
+            with lock:
+                board.clients -= 1
 
 
-# ---------------------------------------------------------------------------------
-# Part 4: the web page
-# ---------------------------------------------------------------------------------
-class WebPageHandler(http.server.BaseHTTPRequestHandler):
-    """Answers the browser. Three kinds of request:
-         /state     the page asks what the lamps are doing (answer: board_state as text)
-         /send/N    a button on the page sends byte N (0 to 3) to the chip
-         anything else: the page itself (web/index.html)"""
+class SerialServer(socketserver.ThreadingTCPServer):
+    allow_reuse_address = True
+    daemon_threads = True
+
+
+class Website(http.server.BaseHTTPRequestHandler):
+    def reply(self, data, status=200, content_type='application/json'):
+        if not isinstance(data, bytes):
+            data = json.dumps(data).encode()
+        self.send_response(status)
+        self.send_header('Content-Type', content_type + '; charset=utf-8')
+        self.send_header('Content-Length', str(len(data)))
+        self.send_header('Cache-Control', 'no-store')
+        self.end_headers()
+        self.wfile.write(data)
 
     def do_GET(self):
-        if self.path == "/state":
-            answer = json.dumps(board_state).encode()
-            answer_type = "application/json"
-        elif self.path.startswith("/send/"):
-            byte_number = int(self.path[len("/send/"):])
-            send_bytes_to_the_chip(bytes([byte_number & 3]))
-            answer = b"ok"
-            answer_type = "text/plain"
-        else:
-            answer = open(os.path.join(FOLDER_OF_THIS_FILE, "web", "index.html"), "rb").read()
-            answer_type = "text/html"
-        self.send_response(200)
-        self.send_header("Content-Type", answer_type)
-        self.end_headers()
-        self.wfile.write(answer)
+        url = urlsplit(self.path)
+        query = dict(parse_qsl(url.query, keep_blank_values=True))
+        if url.path in ('/', '/index.html'):
+            with open(os.path.join(FOLDER_OF_THIS_FILE, 'web', 'index.html'), 'rb') as page:
+                return self.reply(page.read(), content_type='text/html')
+        if simulation.poll() is not None:
+            return self.reply({'error': 'Simulation stopped'}, 503)
+        try:
+            with lock:
+                if url.path == '/state':
+                    data = board.snapshot()
+                elif url.path == '/events':
+                    since = int(query.get('since', 0))
+                    first = board.next_event - len(board.events)
+                    data = dict(next=board.next_event, events=list(board.events)[max(0, since - first):])
+                elif url.path == '/send':
+                    board.configure(query)
+                    if board.web['on']:
+                        simulation.stdin.write(bytes([board.web_byte()]))
+                    data = board.web.copy()
+                else:
+                    data = None
+        except ValueError:
+            return self.reply({'error': 'Expected an integer'}, 400)
+        if data is None:
+            return self.reply({'error': 'Not found'}, 404)
+        self.reply(data)
 
-    def log_message(self, *arguments):
-        pass                                        # do not print a line for every request
+    def log_message(self, *args):
+        pass  # Do not print ten /state requests per second.
 
 
-# ---------------------------------------------------------------------------------
-# The main program
-# ---------------------------------------------------------------------------------
 def main():
     global simulation
-    program_path = build_the_simulation()
-    simulation = subprocess.Popen([program_path], stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0)
+    program = build_the_simulation()
+    with SerialServer(('localhost', SERIAL_PORT_NUMBER), Camera) as serial, \
+         http.server.ThreadingHTTPServer(('localhost', WEB_PAGE_PORT), Website) as web:
+        simulation = subprocess.Popen([program], stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0)
+        for task in (read_chip, repeat_web_byte, serial.serve_forever):
+            threading.Thread(target=task, daemon=True).start()
+        print('Open http://localhost:8080   Camera: socket://localhost:7777', flush=True)
+        try:
+            web.serve_forever()
+        except KeyboardInterrupt:
+            pass
+        finally:
+            simulation.terminate()
+            simulation.wait()
 
-    threading.Thread(target=keep_reading_from_the_chip, daemon=True).start()
-    threading.Thread(target=keep_accepting_serial_clients, daemon=True).start()
 
-    print(f"Virtual board is running.  Web page: http://localhost:{WEB_PAGE_PORT}   Serial port: socket://localhost:{SERIAL_PORT_NUMBER}   (Ctrl+C to stop)")
-    web_server = http.server.ThreadingHTTPServer(("localhost", WEB_PAGE_PORT), WebPageHandler)
-    try:
-        web_server.serve_forever()
-    except KeyboardInterrupt:
-        simulation.kill()
-
-
-if __name__ == "__main__":
+if __name__ == '__main__':
     main()

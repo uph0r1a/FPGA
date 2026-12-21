@@ -1,4 +1,6 @@
-# ROADMAP
+# ROADMAP (historical)
+
+> This document describes the earlier two-flag version. The dashboard, four levels, watchdog and special modes have since been restored. See [README.md](README.md) for current usage.
 
 This project was cut down on 28 Nov 2026 to the smallest version that is still a camera-controlled traffic
 light, so it can be read, understood and presented in a week. **Everything that was removed is listed here**,
