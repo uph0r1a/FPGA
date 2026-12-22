@@ -45,7 +45,7 @@
 //   The numbers above are only the defaults: they are parameters you can change.
 // =====================================================================================
 module traffic_fsm #(
-    parameter int unsigned Clock_Frequency = 27_000_000,  // Ticks per second (the Nano 20K clock is 27 MHz). Compile-time setting like a template argument.
+    parameter int unsigned Clock_Frequency = 27_000_000,  // Ticks per second (27 MHz by default). Compile-time setting like a template argument.
     parameter int unsigned Base_Green_Sec  = 4,           // Green length at level 0, in seconds (the minimum green).
     parameter int unsigned Green_Step_Sec  = 2,           // Extra seconds of green for each level step.
     parameter int unsigned Yellow_Sec      = 2,           // Length of each yellow.
@@ -98,7 +98,7 @@ module traffic_fsm #(
     } state_t;
 
     /********** STATE (the module's only memory) **********/
-    // Power-up values come from initializers (honored by FPGA synthesis), same as traffic_light.sv, so no reset pin yet.
+    // Power-up values come from initializers (honored by FPGA synthesis), so no reset input yet.
     state_t             state = S_RED_BEFORE_NS;                       // Current state. Starts all-red.
     logic [Count_W-1:0] count = Count_W'(All_Red_Cycles - 1);          // Ticks left in this state, counting down to 0.
     logic               ped_pending = 1'b0;                            // A pedestrian pressed the button and has not had a walk phase yet.

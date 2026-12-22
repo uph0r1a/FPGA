@@ -4,7 +4,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Virtual Tang Nano 20K</title>
+  <title>Virtual traffic-light board</title>
   <style>
     :root {
       --bg: #0e1318;
@@ -224,11 +224,6 @@
       display: block;
       font-size: 11px;
       color: var(--muted);
-    }
-
-    .board .pin {
-      font-family: ui-monospace, Menlo, monospace;
-      margin-top: 4px;
     }
 
     .note {
@@ -490,9 +485,8 @@
   <main>
     <header>
       <div>
-        <h1>Virtual Tang Nano 20K</h1>
-        <p>The real <span class="mono">traffic_top</span> design, simulated in real time. Same logic that goes into the
-          FPGA.</p>
+        <h1>Virtual board</h1>
+        <p>The real <span class="mono">traffic_top</span> design (the SystemVerilog in <span class="mono">src/</span>), simulated in real time.</p>
       </div>
       <span id="conn" class="pill"><i></i><span>connecting…</span></span>
     </header>
@@ -546,8 +540,7 @@
       <section class="card" aria-label="Board">
         <h2>The board's six LEDs</h2>
         <div class="board" id="board"></div>
-        <p class="note">The LEDs are active-low: a pin at 0 lights the LED, exactly as on the real board. Pins 15 to 20
-          are in <span class="mono">tang_nano_20k.cst</span>.</p>
+        <p class="note">The six lamp outputs of the design: each LED is lit while its output is 1.</p>
 
         <h2 style="margin-top:22px">Inside the FPGA</h2>
         <div class="row"><span class="k">Camera link (watchdog)</span><span class="v"><span id="cam"
@@ -634,7 +627,7 @@
     let want = { ns: 0, ew: 0 };
 
     $("board").innerHTML = LABELS.map((l, i) =>
-      `<div><div class="led ${COLORS[i]}" id="led${i}"></div><b>${l}</b><span>LED${i}</span><span class="pin mono" id="pin${i}">pin –</span></div>`).join("");
+      `<div><div class="led ${COLORS[i]}" id="led${i}"></div><b>${l}</b><span>LED${i}</span></div>`).join("");
     $("m-ns").innerHTML = $("m-ew").innerHTML = "<i></i><i></i><i></i>";
     for (const road of ["ns", "ew"]) {
       $("seg-" + road).innerHTML = [0, 1, 2, 3].map(n => `<button data-r="${road}" data-n="${n}" aria-label="${road.toUpperCase()} level ${n}">${n}</button>`).join("");
@@ -664,10 +657,7 @@
 
     function render(d) {
       lamps("ns", d.ns); lamps("ew", d.ew);
-      d.leds.forEach((on, i) => {
-        $("led" + i).classList.toggle("on", on);
-        $("pin" + i).textContent = `pin ${d.led_pins[i]} = ${on ? 0 : 1}`;
-      });
+      d.leds.forEach((on, i) => $("led" + i).classList.toggle("on", on));
       const left = d.phase.remaining_ms;
       const held = (d.state === 1 && d.modes.emergency && !d.modes.emergency_ew) || (d.state === 4 && d.modes.emergency && d.modes.emergency_ew);
       $("ns-count").textContent = (d.state === 1 || d.state === 2) && !held ? Math.ceil(left / 1000) : "";
@@ -708,7 +698,7 @@
       $("serial-note").innerHTML = `Or use the real camera program: <span class="mono">camera/bin/sender --port socket://localhost:${s.tcp}</span>` +
         (s.pty ? ` (or <span class="mono">${s.pty}</span>)` : "") + ` · connected clients: ${s.clients}`;
       $("log").textContent = d.log.slice().reverse().join("\n");
-      $("foot").textContent = `Simulated clock ${(d.hz / 1000).toLocaleString()} kHz at ${d.baud} baud (the real board runs 27 MHz and 115200: every duration in seconds is the same).` + (d.lag ? " WARNING: this computer is too slow for this clock speed, timings are stretched." : "");
+      $("foot").textContent = `Simulated clock ${(d.hz / 1000).toLocaleString()} kHz at ${d.baud} baud (the design itself is made for 27 MHz and 115200: every duration in seconds is the same).` + (d.lag ? " WARNING: this computer is too slow for this clock speed, timings are stretched." : "");
     }
 
     function conn(ok) {

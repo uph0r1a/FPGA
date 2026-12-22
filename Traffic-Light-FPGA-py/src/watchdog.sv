@@ -8,7 +8,7 @@
 //   it stops trusting the old levels and reports Fallback_Level (1) for both roads instead,
 //   which makes the light run plain fixed timing (every green 6 s) until bytes come back.
 //
-//   Byte format (must match camera/sender.cpp):
+//   Byte format (must match protocol.py in the project folder):
 //       bit 7 = emergency vehicle        bit 6 = which road it is on (0 = NS, 1 = EW; only with bit 7)
 //       bit 5 = night mode               bit 4 = pedestrian button pressed
 //       bits [3:2] = NS level (0..3)     bits [1:0] = EW level (0..3)

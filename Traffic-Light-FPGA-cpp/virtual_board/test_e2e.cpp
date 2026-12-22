@@ -359,7 +359,7 @@ static Child spawn_sender(std::vector<std::string> args, bool want_stdin)
 // ------------------------------------------------------------------------------------------ analysis of the board's event stream
 static int lamp_of(int pins, bool ns)
 {
-    int lit = ~pins & 0x3F;               // active-low pins
+    int lit = pins & 0x3F;                // lamp outputs, 1 = lit
     return ns ? (lit >> 3) & 7 : lit & 7; // bit2 = red, bit1 = yellow, bit0 = green
 }
 static int popcount3(int v) { return (v & 1) + ((v >> 1) & 1) + ((v >> 2) & 1); }
@@ -585,7 +585,7 @@ static ModesAnalysis analyse_modes(const std::vector<Event> &events)
 {
     ModesAnalysis a;
     char text[200];
-    int pins = 0x3F, state = 0, walk = 0;
+    int pins = 0x00, state = 0, walk = 0;   // 0x00 = every lamp off
     long long walk_start = -1, night_start = -1, green_start[2] = {-1, -1};
     bool dark = false;
     std::set<long long> night_start_times; // the pin change that starts the flashing is printed just before the state change that explains it

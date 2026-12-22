@@ -1,7 +1,7 @@
 // Runs the REAL sender (camera/bin/sender) against a pseudo serial port and records every byte it writes, with its time.
 //
 // No board needed. A pty ("pseudo terminal") behaves like a serial port: sender opens it exactly as it would open
-// /dev/ttyACM1, and this program plays the part of the board's USB serial chip and timestamps what arrives.
+// a real serial port, and this program plays the part of the other end of the cable and timestamps what arrives.
 // The result is a text file, one line per byte:  <milliseconds> <hex byte>
 // tb/tb_sender_replay.sv then plays that file into the simulated FPGA.
 //

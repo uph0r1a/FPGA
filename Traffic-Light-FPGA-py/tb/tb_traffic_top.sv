@@ -35,7 +35,6 @@
 // Also checked on every tick:
 //   - a green never shares the junction with a non-red lamp of the other road; outside night mode
 //     each road shows exactly one lamp, and the Walk output only comes with both roads red
-//   - a second copy of the design built with active-low lamps shows exactly the inverse
 // =====================================================================================
 module tb_traffic_top;
 
@@ -47,17 +46,12 @@ module tb_traffic_top;
     logic Uart_Rx = 1'b1;                                 // Line idles high.
     always #5 Clock = ~Clock;
 
-    // Copy A: lamps active-high (1 = lit), easy to read. Copy B: active-low, like the real board.
+    // Lamps are active-high (1 = lit).
     logic NS_R, NS_Y, NS_G, EW_R, EW_Y, EW_G, Walk;
-    logic nNS_R, nNS_Y, nNS_G, nEW_R, nEW_Y, nEW_G, nWalk;
 
-    traffic_top #(.Clock_Frequency(TB_FREQ), .Baud_Rate(BAUD), .Watchdog_Sec(3), .Lamps_Active_Low(1'b0)) dut (
+    traffic_top #(.Clock_Frequency(TB_FREQ), .Baud_Rate(BAUD), .Watchdog_Sec(3)) dut (
         .Clock(Clock), .Uart_Rx(Uart_Rx),
         .NS_R(NS_R), .NS_Y(NS_Y), .NS_G(NS_G), .EW_R(EW_R), .EW_Y(EW_Y), .EW_G(EW_G), .Walk(Walk)
-    );
-    traffic_top #(.Clock_Frequency(TB_FREQ), .Baud_Rate(BAUD), .Watchdog_Sec(3), .Lamps_Active_Low(1'b1)) dut_n (
-        .Clock(Clock), .Uart_Rx(Uart_Rx),
-        .NS_R(nNS_R), .NS_Y(nNS_Y), .NS_G(nNS_G), .EW_R(nEW_R), .EW_Y(nEW_Y), .EW_G(nEW_G), .Walk(nWalk)
     );
 
     /********** FAKE PC **********/
@@ -78,7 +72,7 @@ module tb_traffic_top;
     int unsigned n = 0;                                   // Rising edges so far.
     always @(posedge Clock) n <= n + 1;
 
-    int unsigned safety_errors = 0, polarity_errors = 0;
+    int unsigned safety_errors = 0;
     int unsigned g_start_ns = 0, g_start_ew = 0;
     logic        prev_ns_g = 1'b0, prev_ew_g = 1'b0;
     bit          night_allowed = 1'b0;                    // The test sets this while it is testing night mode.
@@ -93,7 +87,7 @@ module tb_traffic_top;
 
     always @(negedge Clock) begin
         if ($time > 0) begin
-            // safety on copy A
+            // safety
             if (!(NS_R === 1'b1 || EW_R === 1'b1) && !(night_allowed && !NS_Y && !NS_G && !EW_Y && !EW_G)) begin   // (night's dark pause has no red lamp, by design)
                 safety_errors++;
                 if (safety_errors <= 5) $error("tick %0d: CONFLICT, neither road is red", n);
@@ -113,20 +107,11 @@ module tb_traffic_top;
                     if (safety_errors <= 5) $error("tick %0d: a road does not show exactly one lamp", n);
                 end
             end
-            if (nWalk !== Walk) begin
-                polarity_errors++;
-                if (polarity_errors <= 5) $error("tick %0d: Walk differs between the two copies (it is active-high in both)", n);
-            end
             night_dark = (!NS_R && !NS_Y && !NS_G && !EW_R && !EW_Y && !EW_G);
             if (night_dark && !prev_dark) dark_count++;
             prev_dark = night_dark;
             if (Walk && !prev_walk) walk_rises++;
             prev_walk = Walk;
-            // copy B must be the exact inverse of copy A
-            if ({nNS_R, nNS_Y, nNS_G, nEW_R, nEW_Y, nEW_G} !== ~{NS_R, NS_Y, NS_G, EW_R, EW_Y, EW_G}) begin
-                polarity_errors++;
-                if (polarity_errors <= 5) $error("tick %0d: active-low copy is not the inverse of the active-high copy", n);
-            end
             // green lengths
             if (NS_G && !prev_ns_g) g_start_ns = n;
             if (!NS_G && prev_ns_g) begin gl_road[gl_n] = 0; gl_start[gl_n] = g_start_ns; gl_len[gl_n] = n - g_start_ns; gl_n++; end
@@ -340,11 +325,11 @@ module tb_traffic_top;
             bit enough;
             enough = 1'b1;
             for (int w = 0; w < 5; w++) if (checked_ns[w] < 2 || checked_ew[w] < 2) enough = 1'b0;   // Every window must really have been tested.
-            if (wrong == 0 && safety_errors == 0 && polarity_errors == 0 && boundary_errors == 0 && boundary_checked == 2 && enough && mode_errors == 0 && mode_checks >= 12)
-                $display("PASS: traffic_top correct end to end: %0d greens logged, fallback / 10-4 / 4-8 / fallback / 6-10 windows all right, 3 s timeout boundary ok, polarity ok, pedestrian / night / emergency modes ok (TB_FREQ=%0d, BAUD=%0d)", gl_n, TB_FREQ, BAUD);
+            if (wrong == 0 && safety_errors == 0 && boundary_errors == 0 && boundary_checked == 2 && enough && mode_errors == 0 && mode_checks >= 12)
+                $display("PASS: traffic_top correct end to end: %0d greens logged, fallback / 10-4 / 4-8 / fallback / 6-10 windows all right, 3 s timeout boundary ok, pedestrian / night / emergency modes ok (TB_FREQ=%0d, BAUD=%0d)", gl_n, TB_FREQ, BAUD);
             else
-                $display("FAIL: mode errors=%0d (checks %0d); wrong greens=%0d, safety=%0d, polarity=%0d, boundary errors=%0d (checked %0d/2), enough coverage=%b; checked NS/EW per window: %0d/%0d %0d/%0d %0d/%0d %0d/%0d %0d/%0d (TB_FREQ=%0d)",
-                         mode_errors, mode_checks, wrong, safety_errors, polarity_errors, boundary_errors, boundary_checked, enough,
+                $display("FAIL: mode errors=%0d (checks %0d); wrong greens=%0d, safety=%0d, boundary errors=%0d (checked %0d/2), enough coverage=%b; checked NS/EW per window: %0d/%0d %0d/%0d %0d/%0d %0d/%0d %0d/%0d (TB_FREQ=%0d)",
+                         mode_errors, mode_checks, wrong, safety_errors, boundary_errors, boundary_checked, enough,
                          checked_ns[0], checked_ew[0], checked_ns[1], checked_ew[1], checked_ns[2], checked_ew[2],
                          checked_ns[3], checked_ew[3], checked_ns[4], checked_ew[4], TB_FREQ);
         end

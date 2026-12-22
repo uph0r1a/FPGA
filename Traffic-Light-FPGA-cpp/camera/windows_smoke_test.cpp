@@ -1,7 +1,7 @@
 // Windows self-test: camera\bin\windows_smoke_test.exe
 // Checks the Windows-specific parts (serial_port.cpp, platform.hpp) without a camera and without a board: a real Winsock
 // connection on this computer, the error messages for a missing COM port, and the list of COM ports.
-// It lists your real COM ports too: with the Tang Nano 20K plugged in you should see its COM port here. Prints SMOKE OK at the end.
+// It lists your COM ports too. Prints SMOKE OK at the end.
 #include <cstdio>
 #include <memory>
 #include <thread>

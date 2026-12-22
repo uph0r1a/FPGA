@@ -34,7 +34,7 @@ using namespace cam;
 
 static const char *USAGE =
     "Usage: sender [options]\n"
-    "  --port DEVICE           serial port of the board, e.g. /dev/ttyACM1, or socket://localhost:7777 (virtual board)\n"
+    "  --port DEVICE           where to send the bytes: socket://localhost:7777 (the virtual board), or a serial port path such as the /dev/pts/N the virtual board prints\n"
     "  --baud N                baud rate (default 115200)\n"
     "  --dry-run               print the byte instead of sending it\n"
     "  --list-ports            show serial ports and exit\n"
@@ -60,10 +60,10 @@ static const char *USAGE =
     "\n"
     "Examples:\n"
     "  sender --list-ports\n"
-    "  sender --fake --dry-run                 # type \"3 1\" = NS 3, EW 1; no hardware. Also: ped, night on|off, em ns|ew|off\n"
-    "  sender --fake --port /dev/ttyACM1       # type levels, send to the board\n"
+    "  sender --fake --dry-run                 # type \"3 1\" = NS 3, EW 1; nothing is sent. Also: ped, night on|off, em ns|ew|off\n"
+    "  sender --fake --port socket://localhost:7777   # type levels, send to the virtual board\n"
     "  sender --dry-run                        # laptop camera, just print\n"
-    "  sender --port /dev/ttyACM1              # laptop camera -> board\n"
+    "  sender --port socket://localhost:7777          # laptop camera -> virtual board\n"
     "  sender --video clip.avi --port socket://localhost:7777\n";
 
 static volatile std::sig_atomic_t g_stop = 0; // set by Ctrl+C

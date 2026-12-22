@@ -1,11 +1,11 @@
-// Virtual Tang Nano 20K: runs the REAL traffic_top design (compiled by Verilator from src/*.sv) in real time.
+// Virtual board: runs the REAL traffic_top design (compiled by Verilator from src/*.sv) in real time.
 //
 //   stdin  : raw bytes. Each one is sent into the Uart_Rx pin as a real serial frame (start bit, 8 data
-//            bits LSB first, stop bit), exactly as the board's USB-serial chip would.
+//            bits LSB first, stop bit), exactly as a serial cable would.
 //   stdout : text lines, flushed at once:
 //              H <clock_hz> <baud>                       once at start
-//              P <ms> <hex>                              the 6 pins changed. hex bit5..bit0 = NS_R NS_Y NS_G EW_R EW_Y EW_G
-//                                                        (the pins as the board sees them: 0 = LED lit, active-low)
+//              P <ms> <hex>                              the 6 lamp outputs changed. hex bit5..bit0 = NS_R NS_Y NS_G EW_R EW_Y EW_G
+//                                                        (1 = lamp lit)
 //              S <ms> <ns_level> <ew_level> <lost> <state> <modes> <walk> <pending>
 //                                                        internal state changed (levels the light uses, 1 = watchdog
 //                                                        fallback active, FSM state number, the mode flags as a 4-bit number

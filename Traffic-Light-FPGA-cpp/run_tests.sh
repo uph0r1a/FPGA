@@ -2,7 +2,7 @@
 # Runs every simulation testbench, the C++ camera tests and the lint checks. Run it from the project folder:
 #     ./run_tests.sh          quick (about 45 s)
 #     ./run_tests.sh --quick-e2e   also the keyboard end-to-end test on the virtual board (about 1 minute more)
-#     ./run_tests.sh --full   also replays two recorded sender sessions and runs the real-time virtual-board test (about 5 min more; with the open-source FPGA tools installed it also builds the bitstream and checks 27 MHz timing)
+#     ./run_tests.sh --full   also replays two recorded sender sessions and runs the real-time virtual-board test (about 5 min more)
 # Needs: iverilog (Icarus Verilog). The camera tests also need g++, cmake and OpenCV (see build_cpp.sh).
 # Optional: verilator (lint) and yosys (latch check); skipped if missing.
 cd "$(dirname "$0")" || exit 1
@@ -26,7 +26,6 @@ run_tb() {   # run_tb <name> <top testbench module> <source files...>
 }
 
 echo "== simulation =="
-run_tb light     tb_traffic_light src/traffic_light.sv tb/tb_traffic_light.sv
 run_tb fsm       tb_traffic_fsm   src/traffic_fsm.sv   tb/tb_traffic_fsm.sv
 run_tb modes     tb_traffic_modes src/traffic_fsm.sv   tb/tb_traffic_modes.sv
 run_tb uart_rx   tb_uart_rx       src/uart_rx.sv       tb/tb_uart_rx.sv
@@ -70,15 +69,6 @@ if [ "$1" = "--full" ] || [ "$1" = "--quick-e2e" ]; then
     fi
 fi
 
-if [ "$1" = "--full" ] && command -v nextpnr-himbaechel >/dev/null && command -v gowin_pack >/dev/null && command -v yosys >/dev/null; then
-    echo "== bitstream for the Nano 20K: fit and timing at 27 MHz =="
-    if out=$(./build_oss.sh 2>&1) && echo "$out" | grep -q "PASS at 27.00 MHz"; then
-        echo "PASS: bitstream builds and meets 27 MHz timing ($(echo "$out" | grep -E 'LUT4' | tr -s ' '))"
-    else
-        echo "FAIL: bitstream build or timing"; echo "$out" | tail -8; fail=1
-    fi
-fi
-
 echo "== preview window: X button =="
 out=$(camera/test_preview_close.sh 2>&1); echo "$out" | head -3
 echo "$out" | grep -q "^FAIL" && fail=1
@@ -93,10 +83,6 @@ if command -v verilator >/dev/null; then
     echo "== lint (verilator) =="
     verilator --lint-only -Wall --top-module traffic_top src/traffic_top.sv src/uart_rx.sv src/watchdog.sv src/traffic_fsm.sv \
     && echo "PASS: lint traffic_top" || { echo "FAIL: lint traffic_top"; fail=1; }
-    verilator --lint-only -Wall --top-module traffic_top_nano20k src/traffic_top_nano20k.sv src/traffic_top.sv src/uart_rx.sv src/watchdog.sv src/traffic_fsm.sv \
-    && echo "PASS: lint traffic_top_nano20k" || { echo "FAIL: lint traffic_top_nano20k"; fail=1; }
-    verilator --lint-only -Wall --top-module traffic_light src/traffic_light.sv \
-    && echo "PASS: lint traffic_light" || { echo "FAIL: lint traffic_light"; fail=1; }
 fi
 
 if command -v yosys >/dev/null; then

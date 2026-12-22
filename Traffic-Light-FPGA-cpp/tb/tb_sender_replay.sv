@@ -5,7 +5,7 @@
 // simulated board, and checks the lamps. Simulation only.
 //
 //   camera/bin/capture_trace fake sim/trace_fake.txt
-//   iverilog -g2012 -s tb_sender_replay -o sim/replay.vvp src/*.sv tb/tb_sender_replay.sv   (without traffic_light.sv)
+//   iverilog -g2012 -s tb_sender_replay -o sim/replay.vvp src/*.sv tb/tb_sender_replay.sv  
 //   vvp sim/replay.vvp +trace=sim/trace_fake.txt
 //
 // The trace file has one line per byte:  <milliseconds since the sender started> <hex byte>
@@ -35,7 +35,7 @@ module tb_sender_replay;
 
     logic NS_R, NS_Y, NS_G, EW_R, EW_Y, EW_G;
 
-    traffic_top #(.Clock_Frequency(F), .Baud_Rate(BAUD), .Watchdog_Sec(3), .Lamps_Active_Low(1'b0)) dut (
+    traffic_top #(.Clock_Frequency(F), .Baud_Rate(BAUD), .Watchdog_Sec(3)) dut (
         .Clock(Clock), .Uart_Rx(Uart_Rx),
         .NS_R(NS_R), .NS_Y(NS_Y), .NS_G(NS_G), .EW_R(EW_R), .EW_Y(EW_Y), .EW_G(EW_G)
     );

@@ -488,7 +488,7 @@ namespace cam
             bool is_socket = port.rfind("socket://", 0) == 0;
             std::string hint = is_socket
                                    ? "Is the virtual board running? Start it first, in another terminal:  virtual_board/bin/virtual_board"
-                                   : "Check the port name (camera/bin/sender --list-ports), that the board is plugged in, and that no other program has the port open.";
+                                   : "Check the port name (camera/bin/sender --list-ports) and that no other program has the port open. For the virtual board use socket://localhost:7777.";
             throw std::runtime_error("Could not open " + port + ": " + e.what() + "\n" + hint);
         }
     }

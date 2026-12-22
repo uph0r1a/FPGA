@@ -1,18 +1,18 @@
-// Virtual Tang Nano 20K: the real traffic_top design, simulated in real time, with a serial port and a web page.
+// Virtual board: the real traffic_top design, simulated in real time, with a serial port and a web page.
 //
 //     virtual_board/bin/virtual_board
 //     camera/bin/sender --port socket://localhost:7777          (or the /dev/pts/N path it prints)
 //     open http://localhost:8080
 //
 // What runs: src/traffic_top.sv (+ uart_rx, watchdog, traffic_fsm), compiled by Verilator into a program
-// (harness.cpp). That is the same design that goes into the FPGA. Bytes written to the virtual serial port become
-// real serial waveforms on its Uart_Rx pin. The six output pins are shown as the board's six LEDs and as a
+// (harness.cpp). That is the whole design under test. Bytes written to the virtual serial port become
+// real serial waveforms on its Uart_Rx pin. The six lamp outputs are shown as the virtual board's six LEDs and as a
 // traffic-light drawing in the browser.
 //
 // Speed: simulating the full 27 MHz in real time needs a fast computer. By default the virtual board runs the
 // clock and the baud rate 100 times slower (270 kHz, 1152 baud). The design divides everything by its clock, so
-// every duration in SECONDS is exactly the same as on the real board (greens of 4-10 s, watchdog 3 s, ...).
-// Use --hz 27000000 --baud 115200 for the real numbers if your computer keeps up (it warns if it does not).
+// every duration in SECONDS is exactly the same as at full speed (greens of 4-10 s, watchdog 3 s, ...).
+// Use --hz 27000000 --baud 115200 for the full-speed numbers if your computer keeps up (it warns if it does not).
 //
 // Needs: verilator 5, g++, make (once, to build the simulation).
 //
@@ -60,7 +60,6 @@ static const char *STATE_NAMES[] = {"all red (NS next)", "NS green", "NS yellow"
                                     "pedestrians walk (after NS)", "pedestrians walk (after EW)", "night mode (flashing)"};
 static const int STATE_COUNT = 9;
 static const double WEB_PED_HOLD_SECONDS = 1.2;         // how long the page's pedestrian button is held in the byte stream (same as the sender)
-static const int LED_PINS[] = {15, 16, 17, 18, 19, 20}; // LED0..LED5 on the Tang Nano 20K
 
 // The timings of the design, read from its source (the parameter defaults), so the page's progress bar and the log
 // text stay right if you change them. The values below are used if a line cannot be found.
@@ -258,7 +257,7 @@ struct Board
     std::vector<Event> events;    // every event the simulation printed (older ones are dropped)
     long long first_index = 0;    // index of events[0]
     std::vector<std::string> log; // human-readable lines for the page
-    int pins = -1;                // -1 = unknown yet
+    int pins = -1;                // the six lamp outputs, bit 5 = NS_R ... bit 0 = EW_G, 1 = lit. -1 = unknown yet
     int ns_level = 1, ew_level = 1, lost = 1, state = 0;
     int modes = 0, walk = 0, pending = 0; // as in Event
     long long phase_start_ms = 0;
@@ -326,7 +325,7 @@ struct Board
             return 'G';
         return '-'; // nothing lit: the dark half of night-mode flashing
     }
-    // The pins are active-low: 0 = lit. Returns the colour letters for NS and EW.
+    // The lamp outputs are active-high: 1 = lit. Returns the colour letters for NS and EW.
     void lamps(char &ns, char &ew) const
     {
         if (pins < 0)
@@ -334,7 +333,7 @@ struct Board
             ns = ew = '?';
             return;
         }
-        int lit = ~pins & 0x3F;
+        int lit = pins & 0x3F;
         ns = pick(lit, 5, 4, 3);
         ew = pick(lit, 2, 1, 0);
     }
@@ -519,10 +518,7 @@ struct Board
         o << ",\"leds\":[";
         if (pins >= 0)
             for (int i = 0; i < 6; i++)
-                o << (i ? "," : "") << (((~pins >> (5 - i)) & 1) ? "true" : "false");
-        o << "],\"led_pins\":[";
-        for (int i = 0; i < 6; i++)
-            o << (i ? "," : "") << LED_PINS[i];
+                o << (i ? "," : "") << (((pins >> (5 - i)) & 1) ? "true" : "false");
         o << "],\"ns\":\"" << ns << "\",\"ew\":\"" << ew << "\",\"ns_level\":" << ns_level << ",\"ew_level\":" << ew_level
           << ",\"lost\":" << (lost ? "true" : "false") << ",\"state\":" << state << ",\"state_name\":"
           << jl::json_escape(state >= 0 && state < STATE_COUNT ? STATE_NAMES[state] : "?");
@@ -886,7 +882,7 @@ static void on_stop_signal(int) { g_stop = true; }
 
 static const char *USAGE =
     "Usage: virtual_board [--hz N] [--baud N] [--web-port N] [--tcp-port N] [--no-pty] [--open] [--listen-all]\n"
-    "  --hz N        simulated clock in Hz (real board: 27000000). Default 270000\n"
+    "  --hz N        simulated clock in Hz (design default: 27000000). Default 270000\n"
     "  --baud N      baud rate matching --hz (real: 115200). Default 1152. --hz / --baud must be at least 16\n"
     "  --web-port N  port of the web page (default 8080)\n"
     "  --tcp-port N  port for sender --port socket://localhost:N (default 7777)\n"
@@ -1020,7 +1016,7 @@ int main(int argc, char **argv)
     pthread_sigmask(SIG_UNBLOCK, &stop_signals, nullptr);
 
     usleep(300000);
-    std::printf("virtual Tang Nano 20K running (clock %ld Hz, baud %ld; times in seconds are the same as the real board)\n", hz, baud);
+    std::printf("virtual board running (clock %ld Hz, baud %ld; times in seconds are the same as at full speed)\n", hz, baud);
     std::printf("  web page : http://localhost:%d%s\n", web_port, listen_all ? "   (also reachable from other devices on your network: anyone there can press the buttons)" : "");
     std::printf("  serial   : socket://localhost:%d%s%s\n", tcp_port, board.pty_path.empty() ? "" : "   or   ", board.pty_path.c_str());
     std::printf("  try      : camera/bin/sender --fake --port socket://localhost:%d\n", tcp_port);

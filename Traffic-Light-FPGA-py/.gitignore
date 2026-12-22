@@ -3,5 +3,5 @@ sim/
 build/
 __pycache__/
 *.pyc
+.venv/
 test.avi
-*.md

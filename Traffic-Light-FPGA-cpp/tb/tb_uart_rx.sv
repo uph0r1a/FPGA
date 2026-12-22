@@ -1,7 +1,7 @@
 `timescale 1ns / 1ps  // Simulation time units: "#5" means 5 ns.
 
 // =====================================================================================
-// Self-checking testbench for uart_rx, at the REAL board settings (27 MHz clock, 115200 baud).
+// Self-checking testbench for uart_rx, at the full-speed settings (27 MHz clock, 115200 baud).
 // Simulation only. A "fake PC" wiggles the Rx wire by hand, byte by byte, and the monitor
 // records every byte the receiver reports. At the end the two lists must be identical.
 //
