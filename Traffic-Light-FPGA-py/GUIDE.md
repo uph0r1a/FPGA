@@ -253,7 +253,7 @@ To show it to an audience, open the page full-screen (F11) and put the camera wi
 |---|---|
 | `q` | quit |
 | `p` | pedestrian button: one press = one walk phase. After the next yellow both roads stay red for 6 s and the WALK lamp lights |
-| `n` | night mode on/off (flashing yellow) |
+| `n` | night mode on/off (NS flashes yellow, EW flashes red) |
 | `1` / `2` | emergency vehicle on NS / EW (that road gets green after the other road went through yellow and red) |
 | `0` | emergency vehicle off |
 

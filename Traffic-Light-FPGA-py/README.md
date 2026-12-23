@@ -38,7 +38,7 @@ See the guide for the exact installation steps.
 | Watchdog | no valid byte for 3 s: both roads use level 1 (6 s greens) and all mode flags are cleared |
 | Pedestrian button | one walk phase: after the next yellow both roads stay red for 6 s |
 | Emergency vehicle | that road gets green (the other road goes through yellow and red first), for at most 30 s |
-| Night mode | flashing yellow on both roads |
+| Night mode | NS flashes yellow, EW flashes red |
 
 ## The one-byte message (`protocol.py`)
 
