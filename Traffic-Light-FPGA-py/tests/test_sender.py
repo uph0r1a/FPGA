@@ -2,7 +2,7 @@
 import importlib.util
 import subprocess
 import sys
-import time
+import threading
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -95,16 +95,23 @@ class CommandLineTests(unittest.TestCase):
                               capture_output=True, text=True, timeout=20)
 
     def test_keyboard_dry_run_prints_the_bytes(self):
-        # Type a line, wait until a byte has been sent (they go out every half second), then type q.
         program = subprocess.Popen([sys.executable, str(PROJECT / "camera" / "sender.py"), "--fake", "--dry-run"],
                                    stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        give_up = threading.Timer(15, program.kill)              # never let the test hang
+        give_up.start()
         program.stdin.write("3 1\n")
         program.stdin.flush()
-        time.sleep(1.0)
+        # Read the output until the typed levels show up, and only then type q. (Whether a "0 0" byte is printed before
+        # them depends on which of the program's two threads is quicker, so the test must not expect it.)
+        seen = []
+        for line in program.stdout:
+            seen.append(line)
+            if "NS 3  EW 1  byte 0x0D" in line:
+                break
         output, errors = program.communicate("q\n", timeout=10)
+        give_up.cancel()
         self.assertEqual(program.returncode, 0, errors)
-        self.assertIn("NS 0  EW 0  byte 0x00", output)           # the very first byte, before anything was typed
-        self.assertIn("NS 3  EW 1  byte 0x0D", output)           # after "3 1"
+        self.assertIn("NS 3  EW 1  byte 0x0D", "".join(seen))
 
     def test_thresholds_must_increase(self):
         result = self.run_sender("--fake", "--dry-run", "--thresholds", "0.2", "0.1", "0.3")

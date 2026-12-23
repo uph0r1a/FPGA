@@ -111,10 +111,10 @@ module traffic_fsm #(
     /********** EMERGENCY, AFTER THE TIME LIMIT **********/
     // Emergency_Max_Sec after it started, an emergency input that is still 1 is ignored until it has been 0 once.
     logic emergency_allowed;
-    logic emergency_ns, emergency_ew;
+    logic want_ns_green, want_ew_green;
     assign emergency_allowed = (emergency_time != Emergency_W'(Emergency_Max_Cycles));
-    assign emergency_ns = Emergency && emergency_allowed && !Emergency_EW;   // An emergency vehicle needs NS.
-    assign emergency_ew = Emergency && emergency_allowed &&  Emergency_EW;   // An emergency vehicle needs EW.
+    assign want_ns_green = Emergency && emergency_allowed && !Emergency_EW;   // An emergency vehicle needs NS.
+    assign want_ew_green = Emergency && emergency_allowed &&  Emergency_EW;   // An emergency vehicle needs EW.
 
     /********** LENGTH OF A STATE **********/
     // Returns the value to load into "count" when entering a state: its length in ticks minus 1,
@@ -144,31 +144,31 @@ module traffic_fsm #(
     // next; a green is always entered from an all-red state, and the lamps depend only on the state.
     state_t next_state;                                   // Not memory: just "the state that follows the current one", recomputed whenever something changes.
     logic   walk_next;                                    // After this yellow, give the pedestrians their walk phase.
-    assign walk_next = ped_pending && !emergency_ns && !emergency_ew && !Night;
+    assign walk_next = ped_pending && !want_ns_green && !want_ew_green && !Night;
 
     always_comb begin                                     // Combinational block: like a formula that is always up to date, not a step in a program.
         case (state)
             S_RED_BEFORE_NS: begin
-                if (emergency_ew)      next_state = S_EW_GREEN;    // Already all red: EW can go at once.
-                else if (emergency_ns) next_state = S_NS_GREEN;
+                if (want_ew_green)      next_state = S_EW_GREEN;    // Already all red: EW can go at once.
+                else if (want_ns_green) next_state = S_NS_GREEN;
                 else if (Night)        next_state = S_NIGHT;
                 else                   next_state = S_NS_GREEN;
             end
             S_NS_GREEN:  next_state = S_NS_YELLOW;
             S_NS_YELLOW: begin
-                if (emergency_ns)      next_state = S_RED_BEFORE_NS;   // NS needs another green: through all-red, back to NS.
+                if (want_ns_green)      next_state = S_RED_BEFORE_NS;   // NS needs another green: through all-red, back to NS.
                 else if (walk_next)    next_state = S_WALK_AFTER_NS;
                 else                   next_state = S_RED_BEFORE_EW;
             end
             S_RED_BEFORE_EW: begin
-                if (emergency_ns)      next_state = S_NS_GREEN;
-                else if (emergency_ew) next_state = S_EW_GREEN;
+                if (want_ns_green)      next_state = S_NS_GREEN;
+                else if (want_ew_green) next_state = S_EW_GREEN;
                 else if (Night)        next_state = S_NIGHT;
                 else                   next_state = S_EW_GREEN;
             end
             S_EW_GREEN:  next_state = S_EW_YELLOW;
             S_EW_YELLOW: begin
-                if (emergency_ew)      next_state = S_RED_BEFORE_EW;
+                if (want_ew_green)      next_state = S_RED_BEFORE_EW;
                 else if (walk_next)    next_state = S_WALK_AFTER_EW;
                 else                   next_state = S_RED_BEFORE_NS;
             end
@@ -182,9 +182,9 @@ module traffic_fsm #(
     // The emergency vehicle's road is waiting for a road that is green or in a walk phase: end that state now
     // (a green still goes through its full yellow). And the emergency vehicle's own green is held.
     logic leave_early, hold_green;
-    assign leave_early = (state == S_NS_GREEN && emergency_ew) || (state == S_EW_GREEN && emergency_ns)
-                      || ((state == S_WALK_AFTER_NS || state == S_WALK_AFTER_EW) && (emergency_ns || emergency_ew));
-    assign hold_green  = (state == S_NS_GREEN && emergency_ns) || (state == S_EW_GREEN && emergency_ew);
+    assign leave_early = (state == S_NS_GREEN && want_ew_green) || (state == S_EW_GREEN && want_ns_green)
+                      || ((state == S_WALK_AFTER_NS || state == S_WALK_AFTER_EW) && (want_ns_green || want_ew_green));
+    assign hold_green  = (state == S_NS_GREEN && want_ns_green) || (state == S_EW_GREEN && want_ew_green);
 
     /********** SEQUENCER **********/
     always_ff @(posedge Clock) begin                      // Runs on every rising clock tick, like an interrupt fired 27 million times a second.
@@ -206,7 +206,7 @@ module traffic_fsm #(
         else if (emergency_time != Emergency_W'(Emergency_Max_Cycles)) emergency_time <= emergency_time + 1'b1;
 
         if (state == S_NIGHT) begin                       // Night has no timer: leave when it is over, or an emergency vehicle comes.
-            if (!Night || emergency_ns || emergency_ew) begin
+            if (!Night || want_ns_green || want_ew_green) begin
                 state <= S_RED_BEFORE_NS;                 // Always through all-red.
                 count <= Count_W'(All_Red_Cycles - 1);
             end

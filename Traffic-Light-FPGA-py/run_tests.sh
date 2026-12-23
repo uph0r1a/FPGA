@@ -30,7 +30,13 @@ run_tb top      tb_traffic_top   $SRC               tb/tb_traffic_top.sv
 
 if command -v verilator >/dev/null; then
     echo "== lint (verilator) =="
-    verilator --lint-only -Wall --top-module traffic_top $SRC && echo "PASS: lint" || { echo "FAIL: lint"; fail=1; }
+    # Newer Verilator (5.0xx from 2024 on) warns about "variable with an initial value that is also assigned in a process"
+    # (PROCASSINIT). That is on purpose here: the design has no reset input, the initial values ARE its power-up state.
+    # Older versions do not know this warning and would reject the switch, so try it on an empty module first.
+    extra=""
+    echo "module lint_probe; endmodule" > sim/lint_probe.sv
+    verilator --lint-only -Wno-PROCASSINIT sim/lint_probe.sv >/dev/null 2>&1 && extra="-Wno-PROCASSINIT"
+    verilator --lint-only -Wall $extra --top-module traffic_top $SRC && echo "PASS: lint" || { echo "FAIL: lint"; fail=1; }
 fi
 if command -v yosys >/dev/null; then
     echo "== latch check (yosys) =="

@@ -67,6 +67,8 @@ iverilog -V | head -1
 python3 -c "import cv2, serial; print('python packages ok, OpenCV', cv2.__version__)"
 ```
 
+(With Icarus 13 the `iverilog` line may be followed by `Unable to get version from ...`. That is harmless: `head` cut the rest of the output off.)
+
 **You should see** a Verilator version of 5 or more, an Icarus Verilog line, and `python packages ok, OpenCV ...`.
 
 ## Step 3. Run the self-tests (about 1 minute)

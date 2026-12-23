@@ -56,6 +56,8 @@ g++ --version | head -1
 cmake --version | head -1
 ```
 
+(With Icarus 13 the `iverilog` line may be followed by `Unable to get version from ...`. That is harmless: `head` cut the rest of the output off.)
+
 **You should see** four version lines, and Verilator must be **5 or newer**.
 
 ## Step 3. Build the C++ programs

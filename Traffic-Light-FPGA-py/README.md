@@ -8,6 +8,8 @@ bytes stop, the light falls back to plain fixed timing. There is **no physical b
 **New here? Follow [`GUIDE.md`](GUIDE.md): install, run, and see it work, step by step with pictures (Arch Linux and Windows,
 including the real laptop camera).**
 
+This is the Python version of the project. The sister project `Traffic-Light-FPGA-cpp` has the same chip and the same web page, with a camera
+program written in C++ that has a few more tools (threshold calibration, level hold, automatic night mode).
 
 ```
 camera --> camera/sender.py --> 1 byte, twice a second --> virtual board (the real chip, simulated) --> web page
@@ -29,14 +31,14 @@ See the guide for the exact installation steps.
 
 ## What the chip does
 
-| Rule              | Value                                                                                                                               |
-| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| Sequence          | all red 1 s, NS green, NS yellow 2 s, all red 1 s, EW green, EW yellow 2 s, ...                                                     |
-| Green length      | `4 s + 2 s x level` of the road whose green starts (level 0 to 3: 4, 6, 8 or 10 s). The level is read once, when the green starts |
-| Watchdog          | no valid byte for 3 s: both roads use level 1 (6 s greens) and all mode flags are cleared                                           |
-| Pedestrian button | one walk phase: after the next yellow both roads stay red for 6 s                                                                   |
-| Emergency vehicle | that road gets green (the other road goes through yellow and red first), for at most 30 s                                           |
-| Night mode        | flashing yellow on both roads                                                                                                       |
+| Rule | Value |
+|---|---|
+| Sequence | all red 1 s, NS green, NS yellow 2 s, all red 1 s, EW green, EW yellow 2 s, ... |
+| Green length | `4 s + 2 s x level` of the road whose green starts (level 0 to 3: 4, 6, 8 or 10 s). The level is read once, when the green starts |
+| Watchdog | no valid byte for 3 s: both roads use level 1 (6 s greens) and all mode flags are cleared |
+| Pedestrian button | one walk phase: after the next yellow both roads stay red for 6 s |
+| Emergency vehicle | that road gets green (the other road goes through yellow and red first), for at most 30 s |
+| Night mode | flashing yellow on both roads |
 
 ## The one-byte message (`protocol.py`)
 
@@ -88,18 +90,18 @@ Traffic-Light-FPGA-py/
 
 ## Where do I change X?
 
-| I want to ...                             | Change                                                                                                                                                                                                                                                              |
-| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| make the camera more or less sensitive    | `--thresholds` / `--threshold` on the command line, or `DEFAULT_THRESHOLDS` at the top of `camera/sender.py`                                                                                                                                                |
-| use another camera                        | the `0` in `cv2.VideoCapture(options.video or 0)` in `camera/sender.py` (`camera_loop`)                                                                                                                                                                     |
-| send bytes more or less often             | `SEND_EVERY_SECONDS` in `camera/sender.py` (the chip's watchdog waits 3 s, keep it well below that)                                                                                                                                                             |
+| I want to ... | Change |
+|---|---|
+| make the camera more or less sensitive | `--thresholds` / `--threshold` on the command line, or `DEFAULT_THRESHOLDS` at the top of `camera/sender.py` |
+| use another camera | the `0` in `cv2.VideoCapture(options.video or 0)` in `camera/sender.py` (`camera_loop`) |
+| send bytes more or less often | `SEND_EVERY_SECONDS` in `camera/sender.py` (the chip's watchdog waits 3 s, keep it well below that) |
 | change the green, yellow or all-red times | the `parameter ... _Sec` lines at the top of `src/traffic_fsm.sv`. The page and the tests read them from there, so nothing else needs to change (the testbenches compare against the same numbers, so update the expected values in `tb/` and `tests/` too) |
-| change the watchdog time                  | `Watchdog_Sec` in `src/traffic_top.sv`                                                                                                                                                                                                                          |
-| change the byte layout                    | `protocol.py`, then `src/watchdog.sv` and the small decoder in `virtual_board/web/index.html`, then the tests                                                                                                                                                 |
-| change what the page shows                | `virtual_board/web/index.html` (it only reads `/state`; the fields are built in `Board.snapshot()` in `board.py`)                                                                                                                                           |
-| change what the chip reports to the page  | the signals read in `chip_shim.cpp` (`read_status`), the reporting in `SimulatedChip._report_changes()` in `chip.py`, and the matching methods of `Board` in `board.py`                                                                                 |
-| make the simulation faster or slower      | `SIMULATED_CLOCK_HZ` and `SIMULATED_BAUD_RATE` at the top of `virtual_board/virtual_board.py` (change both by the same factor)                                                                                                                                |
-| let another computer open the page        | start the board with `--listen-all`                                                                                                                                                                                                                               |
+| change the watchdog time | `Watchdog_Sec` in `src/traffic_top.sv` |
+| change the byte layout | `protocol.py`, then `src/watchdog.sv` and the small decoder in `virtual_board/web/index.html`, then the tests |
+| change what the page shows | `virtual_board/web/index.html` (it only reads `/state`; the fields are built in `Board.snapshot()` in `board.py`) |
+| change what the chip reports to the page | the signals read in `chip_shim.cpp` (`read_status`), the reporting in `SimulatedChip._report_changes()` in `chip.py`, and the matching methods of `Board` in `board.py` |
+| make the simulation faster or slower | `SIMULATED_CLOCK_HZ` and `SIMULATED_BAUD_RATE` at the top of `virtual_board/virtual_board.py` (change both by the same factor) |
+| let another computer open the page | start the board with `--listen-all` |
 
 ## Tests
 
@@ -113,6 +115,7 @@ The testbenches print PASS or FAIL; each was checked by breaking the design on p
 ## Limits
 
 - The camera program measures **motion**, not vehicle count. A car that stops fades into the background after a while.
+- Not included (the C++ sister project has them): `--calibrate`, `tune_thresholds`, `--hold`, `--night-auto`, reconnecting when the board restarts.
 - The virtual board runs on Linux and macOS (it needs Verilator). On Windows see Part B of the guide.
 
 Open source, GPL-3.0.
